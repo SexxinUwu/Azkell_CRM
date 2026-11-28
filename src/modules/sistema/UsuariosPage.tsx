@@ -6,6 +6,7 @@ import { EmptyState, Notice, Page, PageHeader } from '../../core/ui/Display';
 import { Field, PasswordInput, SearchField, TextInput } from '../../core/ui/Field';
 import { ChoiceChips } from '../../core/ui/Chips';
 import { useAuth } from '../../core/auth/AuthProvider';
+import { SISTEMAS } from '../../core/auth/permisos';
 import { haptic } from '../../core/lib/haptics';
 import { ConfirmSheet, Sheet } from '../../core/ui/Sheet';
 import { useToast } from '../../core/ui/Toast';
@@ -101,9 +102,9 @@ export function UsuariosPage() {
   const qc    = useQueryClient();
   const toast = useToast();
   const { can } = useAuth();
-  const puedeCrear = can('usuarios.crear');
-  const puedeEditar = can('usuarios.editar');
-  const puedeEliminar = can('usuarios.eliminar');
+  const puedeCrear = can('usuarios.crear', SISTEMAS);
+  const puedeEditar = can('usuarios.editar', SISTEMAS);
+  const puedeEliminar = can('usuarios.eliminar', SISTEMAS);
   const { data, isLoading, isError, error } = useUsuarios();
   const { data: roles = [] } = useRoles();
 
