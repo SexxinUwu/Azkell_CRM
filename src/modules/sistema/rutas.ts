@@ -1,43 +1,43 @@
 import { lazy } from 'react';
 import type { RutaModulo } from '../personal/rutas.tipos';
-import { ADMIN } from '../../core/auth/permisos';
+import { ADMIN, SISTEMAS } from '../../core/auth/permisos';
 
 export const RUTAS: RutaModulo[] = [
   {
     path: 'sistema/auditoria/*',
-    permisos: [ADMIN],
+    permisos: [ADMIN, SISTEMAS],
     Page: lazy(() => import('./AuditoriaPage').then(m => ({ default: m.AuditoriaPage }))),
-    nav: { key: 'auditoria', label: 'Auditoría', to: '/sistema/auditoria', icon: 'History', permisos: [ADMIN] },
+    nav: { key: 'auditoria', label: 'Auditoría', to: '/sistema/auditoria', icon: 'History', permisos: [ADMIN, SISTEMAS] },
   },
   {
     path: 'sistema/usuarios/*',
-    permisos: [ADMIN],
+    permisos: [ADMIN, SISTEMAS],
     Page: lazy(() => import('./UsuariosPage').then(m => ({ default: m.UsuariosPage }))),
-    nav: { key: 'usuarios', label: 'Usuarios y roles', to: '/sistema/usuarios', icon: 'UserCog', permisos: [ADMIN] },
+    nav: { key: 'usuarios', label: 'Usuarios y roles', to: '/sistema/usuarios', icon: 'UserCog', permisos: [ADMIN, SISTEMAS] },
   },
   {
     path: 'sistema/integraciones/*',
-    permisos: [ADMIN],
+    permisos: [ADMIN, SISTEMAS],
     Page: lazy(() => import('./IntegracionesPage').then(m => ({ default: m.IntegracionesPage }))),
-    nav: { key: 'integraciones', label: 'Integraciones', to: '/sistema/integraciones', icon: 'Cog', permisos: [ADMIN] },
+    nav: { key: 'integraciones', label: 'Integraciones', to: '/sistema/integraciones', icon: 'Cog', permisos: [ADMIN, SISTEMAS] },
   },
   {
     path: 'sistema/empresa/*',
-    permisos: [ADMIN],
+    permisos: [ADMIN, SISTEMAS],
     Page: lazy(() => import('./ConfiguracionEmpresaPage').then(m => ({ default: m.ConfiguracionEmpresaPage }))),
-    nav: { key: 'empresa', label: 'Empresa', to: '/sistema/empresa', icon: 'Building2', permisos: [ADMIN] },
+    nav: { key: 'empresa', label: 'Empresa', to: '/sistema/empresa', icon: 'Building2', permisos: [ADMIN, SISTEMAS] },
   },
   {
     path: 'sistema/notificaciones/*',
-    permisos: [ADMIN],
+    permisos: [ADMIN, SISTEMAS],
     Page: lazy(() => import('./NotificacionesPage').then(m => ({ default: m.NotificacionesPage }))),
-    nav: { key: 'notificaciones', label: 'Notificaciones', to: '/sistema/notificaciones', icon: 'Bell', permisos: [ADMIN] },
+    nav: { key: 'notificaciones', label: 'Notificaciones', to: '/sistema/notificaciones', icon: 'Bell', permisos: [ADMIN, SISTEMAS] },
   },
   {
     path: 'sistema/api/*',
-    permisos: [ADMIN],
+    permisos: [ADMIN, SISTEMAS],
     Page: lazy(() => import('./ApiDesarrolladoresPage').then(m => ({ default: m.ApiDesarrolladoresPage }))),
-    nav: { key: 'api-gateway', label: 'API y desarrolladores', to: '/sistema/api', icon: 'Code', permisos: [ADMIN] },
+    nav: { key: 'api-gateway', label: 'API y desarrolladores', to: '/sistema/api', icon: 'Code', permisos: [ADMIN, SISTEMAS] },
   },
   {
     path: 'sistema/accesibilidad/*',
