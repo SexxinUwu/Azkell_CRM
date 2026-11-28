@@ -4099,7 +4099,7 @@ app.delete('/api/roles/:id', (req, res) => {
     const targetDb = req.db || db;
     targetDb.query('SELECT nombre, es_admin, permisos_json FROM roles WHERE id = ?', [id], (errN, filasN) => {
         const nombreRol = (!errN && filasN && filasN[0]) ? filasN[0].nombre : `ID ${id}`;
-        if (filasN && filasN[0] && rolTieneMarcaSistemas(filasN[0].permisos_json) && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede eliminar el rol de Sistemas.' });
+        if (filasN && filasN[0] && rolTieneMarcaSistemas(filasN[0].permisos_json) && !esSistemasPeticion(req)) return res.status(403).json({ error: 'Solo Sistemas o un administrador puede eliminar el rol de Sistemas.' });
         if (filasN && filasN[0] && filasN[0].es_admin && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede eliminar un rol de administrador.' });
         targetDb.query('SELECT COUNT(*) AS cnt FROM usuarios WHERE rol_id = ?', [id], (err, results) => {
             if (err) return res.status(500).json({ error: err.message });
@@ -4161,7 +4161,7 @@ async function prepararUsuario(req, conn, idActual) {
         [rolFila] = await consultar(conn, 'SELECT id, nombre, es_admin, permisos_json FROM roles WHERE id=?', [rolId]);
         if (!rolFila) return { error: 'El rol elegido ya no existe.', codigo: 400 };
         // El acceso de Sistemas es exclusivo: solo un administrador lo asigna
-        if (rolTieneMarcaSistemas(rolFila.permisos_json) && !esAdminPeticion(req)) return { error: 'Solo un administrador puede asignar el rol de Sistemas.', codigo: 403 };
+        if (rolTieneMarcaSistemas(rolFila.permisos_json) && !esSistemasPeticion(req)) return { error: 'Solo Sistemas o un administrador puede asignar el rol de Sistemas.', codigo: 403 };
     }
     const esFundadorNuevo = acceso === CORREO_FUNDADOR;
     const soyAdmin = esAdminPeticion(req);
@@ -4170,7 +4170,7 @@ async function prepararUsuario(req, conn, idActual) {
     if (idActual) {
         const [actual] = await consultar(conn, 'SELECT u.correo, r.es_admin, r.permisos_json AS rol_permisos FROM usuarios u LEFT JOIN roles r ON r.id = u.rol_id WHERE u.idUsuario=?', [idActual]);
         if (!actual) return { error: 'El usuario ya no existe.', codigo: 404 };
-        if (rolTieneMarcaSistemas(actual.rol_permisos) && !esAdminPeticion(req)) return { error: 'Solo un administrador puede modificar a un usuario de Sistemas.', codigo: 403 };
+        if (rolTieneMarcaSistemas(actual.rol_permisos) && !esSistemasPeticion(req)) return { error: 'Solo Sistemas o un administrador puede modificar a un usuario de Sistemas.', codigo: 403 };
         const eraFundador = String(actual.correo || '').trim().toLowerCase() === CORREO_FUNDADOR;
         if (eraFundador && String((req.user && req.user.correo) || '').toLowerCase() !== CORREO_FUNDADOR) return { error: 'Solo el fundador puede modificar su propia cuenta.', codigo: 403 };
         if (actual.es_admin && !soyAdmin) return { error: 'Solo un administrador puede modificar a otro administrador.', codigo: 403 };
@@ -4285,7 +4285,7 @@ app.delete('/api/usuarios-v2/:id', (req, res) => {
         const correo = String(u.correo || '').trim().toLowerCase();
         if (correo === 'admin@azkell.com' || u.rol === 'Fundador') return res.status(403).json({ error: 'El usuario fundador no se puede eliminar.' });
         if (u.es_admin && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede eliminar a otro administrador.' });
-        if (rolTieneMarcaSistemas(u.rol_permisos) && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede eliminar a un usuario de Sistemas.' });
+        if (rolTieneMarcaSistemas(u.rol_permisos) && !esSistemasPeticion(req)) return res.status(403).json({ error: 'Solo Sistemas o un administrador puede eliminar a un usuario de Sistemas.' });
         const yo = String((req.user && (req.user.correo || req.user.email)) || '').trim().toLowerCase();
         if (yo && yo === correo) return res.status(400).json({ error: 'No puedes eliminar tu propio usuario.' });
         targetDb.query('DELETE FROM usuarios WHERE idUsuario=?', [id], (err) => {
