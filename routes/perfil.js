@@ -29,7 +29,7 @@ module.exports = (db, logAudit) => {
         if (!req.user || !req.user.correo) return res.status(401).json({ error: 'No autenticado' });
         
         tdb(req).query(
-            `SELECT u.nombre, u.correo, u.cargo, u.telefono, u.avatar_url, u.banner_url, u.firma_digital, u.preferencias_json, u.rol, u.rol_id, u.permisos_json, r.nombre AS rol_nombre, r.permisos_json AS r_permisos_json, r.es_admin AS rol_es_admin
+            `SELECT u.nombre, u.correo, u.cargo, u.telefono, u.avatar_url, u.banner_url, u.firma_digital, u.preferencias_json, u.rol, u.rol_id, u.permisos_json, u.debe_cambiar_password, r.nombre AS rol_nombre, r.permisos_json AS r_permisos_json, r.es_admin AS rol_es_admin
              FROM usuarios u
              LEFT JOIN roles r ON u.rol_id = r.id
              WHERE u.correo = ?`,
@@ -136,9 +136,9 @@ module.exports = (db, logAudit) => {
             const motivo = await motivoClaveRechazada(nueva, actual);
             if (motivo) return res.status(400).json({ error: motivo });
 
-            // La clave nueva solo se guarda como hash; password_visible queda vacío (no hay texto plano)
+            // La clave nueva solo se guarda como hash, y deja de ser obligatorio cambiarla
             const newHash = await bcrypt.hash(nueva, 10);
-            tdb(req).query('UPDATE usuarios SET password=?, password_visible=? WHERE correo=?', [newHash, '', req.user.correo], (err2) => {
+            tdb(req).query('UPDATE usuarios SET password=?, debe_cambiar_password=0 WHERE correo=?', [newHash, req.user.correo], (err2) => {
                 if (err2) return res.status(500).json({ error: err2.message });
                 if (logAudit) logAudit(req.user.correo, 'perfil', 'CAMBIO CLAVE', 'Cambió su contraseña');
                 res.json({ ok: true });

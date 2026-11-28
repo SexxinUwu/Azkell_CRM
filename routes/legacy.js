@@ -759,46 +759,6 @@ router.post('/:metodo', async (req, res) => {
         return;
     }
 
-    if (metodo === 'obtenerDatosUsuarios') {
-        const query = `
-            SELECT u.idUsuario, u.nombre, u.dni, u.cargo, u.correo, u.password, u.rol,
-                   u.estado, u.permisos_json, u.rol_id,
-                   u.ultimo_acceso, u.ultimo_ip, u.ultimo_dispositivo,
-                   r.nombre AS rol_nombre, r.color AS rol_color, r.es_admin AS rol_es_admin
-            FROM usuarios u
-            LEFT JOIN roles r ON u.rol_id = r.id`;
-        reqDb.query(query, (err, results) => {
-            if (err) return res.status(500).json({ data: "Error BD: " + err.message });
-            const filas = results.map(r => {
-                let permisosFinales = {};
-                let correoMin = (r.correo || '').trim().toLowerCase();
-                let rolLabel = r.rol_nombre || r.rol || 'Personalizado';
-                if (correoMin === 'admin@azkell.com') {
-                    permisosFinales = { admin: true };
-                    rolLabel = 'Fundador';
-                } else if (r.rol_id && r.rol_es_admin) {
-                    permisosFinales = { admin: true };
-                } else {
-                    try {
-                        let raw = r.permisos_json || '{}';
-                        permisosFinales = (typeof raw === 'string') ? JSON.parse(raw) : raw;
-                        if (typeof permisosFinales === 'string') permisosFinales = JSON.parse(permisosFinales);
-                    } catch (e) { permisosFinales = {}; }
-                }
-                // [0]id [1]nombre [2]cargo [3]correo [4]rol_label [5]estado [6]password_visible [7]permisos [8]rol_id [9]rol_color [10]ultimo_acceso [11]ultimo_ip [12]ultimo_dispositivo [13]dni
-                return [
-                    r.idUsuario, r.nombre, r.cargo, r.correo,
-                    rolLabel, r.estado, '••••••••',
-                    JSON.stringify(permisosFinales), r.rol_id || null, r.rol_color || null,
-                    r.ultimo_acceso || null, r.ultimo_ip || null, r.ultimo_dispositivo || null,
-                    r.dni || ''
-                ];
-            });
-            return res.json({ data: filas });
-        });
-        return;
-    }
-
     if (metodo === 'obtenerDatosInspecciones') {
         const now = Date.now();
         if (_ce(req).insp && (now - _ce(req).inspTime < INSP_CACHE_TTL)) {
@@ -1069,82 +1029,6 @@ router.post('/:metodo', async (req, res) => {
 
             return res.json({ ok: true, status: 'success', success: true, data: "Éxito" });
         });
-        return;
-    }
-
-    if (metodo === 'guardarUsuario' || metodo === 'actualizarUsuario') {
-        const form = req.body.args[0];
-        const isEdit = (form.idUsuarioEdit && form.idUsuarioEdit.trim() !== '') ? true : false;
-
-        const ejecutarGuardado = async (idFinal) => {
-            const nombre = form.nombreUsuarioEdit || '';
-            const cargo = form.cargoUsuarioEdit || '';
-            const correo = form.correoUsuarioEdit || '';
-            const passwordPlain = form.passwordUsuarioEdit || '';
-            const password = passwordPlain ? await bcrypt.hash(passwordPlain, 10) : '';
-            let estado = form.estadoUsuarioEdit || 'Activo';
-            let permisos = form.permisos_json || "{}";
-            let rol = "Personalizado";
-            const rolIdRaw = form.rol_id || null;
-            const rolId = (rolIdRaw && rolIdRaw !== '' && rolIdRaw !== 'null') ? parseInt(rolIdRaw) || null : null;
-
-            if (correo.trim().toLowerCase() === 'admin@azkell.com') {
-                permisos = JSON.stringify({ admin: true });
-                estado = "Activo"; rol = "Fundador";
-            }
-            if (typeof permisos === 'object') permisos = JSON.stringify(permisos);
-
-            if (isEdit) {
-                if (passwordPlain) {
-                    const sqlUpdate = "UPDATE usuarios SET nombre=?, cargo=?, correo=?, password=?, password_visible=?, estado=?, permisos_json=?, rol=?, rol_id=?, roles_ids=? WHERE idUsuario=?";
-                    reqDb.query(sqlUpdate, [nombre, cargo, correo, password, '' /* nunca se guarda la clave en texto legible */, estado, permisos, rol, rolId, req.body.roles_ids || "[]", idFinal], (err) => {
-                        if (err) return res.json({ data: "Error BD: " + err.message });
-                        broadcast('usuarios', 'actualizar');
-                        if (typeof logAudit === 'function') {
-                            logAudit(req, 'SISTEMA', 'Usuarios', 'MODIFICÓ', `Actualizó usuario ${nombre} (${correo})`);
-                        }
-                        return res.json({ data: "Éxito" });
-                    });
-                } else {
-                    const sqlUpdate = "UPDATE usuarios SET nombre=?, cargo=?, correo=?, estado=?, permisos_json=?, rol=?, rol_id=?, roles_ids=? WHERE idUsuario=?";
-                    reqDb.query(sqlUpdate, [nombre, cargo, correo, estado, permisos, rol, rolId, req.body.roles_ids || "[]", idFinal], (err) => {
-                        if (err) return res.json({ data: "Error BD: " + err.message });
-                        broadcast('usuarios', 'actualizar');
-                        if (typeof logAudit === 'function') {
-                            logAudit(req, 'SISTEMA', 'Usuarios', 'MODIFICÓ', `Actualizó usuario ${nombre} (${correo})`);
-                        }
-                        return res.json({ data: "Éxito" });
-                    });
-                }
-            } else {
-                const sqlInsert = "INSERT INTO usuarios (idUsuario, nombre, cargo, correo, password, password_visible, rol, estado, permisos_json, rol_id, roles_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-                reqDb.query(sqlInsert, [idFinal, nombre, cargo, correo, password, '' /* nunca se guarda la clave en texto legible */, rol, estado, permisos, rolId, req.body.roles_ids || "[]"], (err) => {
-                    if (err) return res.json({ data: "Error BD: " + err.message });
-                    broadcast('usuarios', 'guardar');
-                    if (typeof logAudit === 'function') {
-                        logAudit(req, 'SISTEMA', 'Usuarios', 'CREÓ', `Creó usuario ${nombre} (${correo})`);
-                    }
-                    return res.json({ data: "Éxito" });
-                });
-            }
-        };
-
-        if (isEdit) {
-            ejecutarGuardado(form.idUsuarioEdit);
-        } else {
-            reqDb.query("SELECT idUsuario FROM usuarios", (err, results) => {
-                let maxId = 1000;
-                if (!err && results) {
-                    results.forEach(r => {
-                        if (r.idUsuario && r.idUsuario.startsWith('USR-')) {
-                            let num = parseInt(r.idUsuario.split('-')[1]);
-                            if (!isNaN(num) && num > maxId) maxId = num;
-                        }
-                    });
-                }
-                ejecutarGuardado(`USR-${maxId + 1}`);
-            });
-        }
         return;
     }
 

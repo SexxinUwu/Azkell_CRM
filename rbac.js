@@ -15,10 +15,8 @@ module.exports = function globalRBAC(req, res, next) {
     // Listas de consulta: exentas solo para leer. Borrar, importar o modificar exige el permiso del módulo
     // (antes, DELETE /conductores/:id o PUT /config-metrica/:placa pasaban sin permiso).
     const soloLectura = new Set(['/conductores', '/conductores-lista', '/placas-lista', '/clientes-placas', '/marcas-placas', '/catalogos_taller']);
-    // La lectura legacy de usuarios devolvía contraseñas y permisos de todos a cualquier sesión: solo administrador (ver SOLO_ADMIN)
-    const lecturaUsuarios = path === '/script/obtenerDatosUsuarios';
     if (
-        !lecturaUsuarios && (ignoredPaths.some(ip => (path === ip || path.startsWith(ip)) && (!soloLectura.has(ip) || req.method === 'GET')) || 
+        (ignoredPaths.some(ip => (path === ip || path.startsWith(ip)) && (!soloLectura.has(ip) || req.method === 'GET')) || 
         path.startsWith('/whatsapp/') ||
         path.startsWith('/approvals/') ||
         path.includes('/pdf-apisunat/') ||
@@ -66,7 +64,7 @@ module.exports = function globalRBAC(req, res, next) {
 
     // SOLO ADMINISTRADOR (no se asignan en los roles): usuarios, roles, auditoría, API y desarrolladores, empresa,
     // notificaciones e integraciones. Quien no es administrador recibe 403 aunque su rol tenga el resto de permisos.
-    const SOLO_ADMIN = ['/usuario', '/roles', '/audit', '/log-auditoria', '/notificaciones', '/integraciones', '/sire', '/docs-externos', '/empresa', '/sistema/empresa', '/sistema/api-keys', '/sistema/webhooks', '/script/obtenerDatosUsuarios'];
+    const SOLO_ADMIN = ['/usuario', '/roles', '/audit', '/log-auditoria', '/notificaciones', '/integraciones', '/sire', '/docs-externos', '/empresa', '/sistema/empresa', '/sistema/api-keys', '/sistema/webhooks'];
     if (SOLO_ADMIN.some(ip => path.startsWith(ip))) {
         // Rol «Sistemas»: abre estas secciones SIN ser administrador (en el resto del sistema se comporta como cualquier rol). La marca solo se pone en la base de datos.
         if (p.sistemas === true) return next();
@@ -167,7 +165,7 @@ module.exports = function globalRBAC(req, res, next) {
         'rrhh_personal', 'rrhh_asistencia', 'mant_dashboard', 'pers_mant', 'clientes'];
     const scriptLectura = path.match(/^\/script\/(obtener[A-Za-z]*)$/);
     if (/\/presign-read$/.test(path)) { mod = MODULOS_CON_ARCHIVOS; accion = 'l'; /* es un POST que solo lee */ }
-    else if (scriptLectura && scriptLectura[1] !== 'obtenerDatosUsuarios') { mod = SCRIPT_LECTURA[scriptLectura[1]] || []; accion = 'l'; }
+    else if (scriptLectura) { mod = SCRIPT_LECTURA[scriptLectura[1]] || []; accion = 'l'; }
     else if (path.startsWith('/disponibilidad-flota') || path.toLowerCase().includes('disponibilidad')) {
         // Leer la disponibilidad: también GPS (ubicación), Inspecciones y OT (marcar la unidad «En base» al cerrar la OT)
         mod = req.method === 'GET' ? ['disponibilidad', 'gps', 'insp', 'ot', 'mant_dashboard'] : ['disponibilidad'];
