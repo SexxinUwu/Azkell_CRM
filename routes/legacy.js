@@ -1097,7 +1097,7 @@ router.post('/:metodo', async (req, res) => {
             if (isEdit) {
                 if (passwordPlain) {
                     const sqlUpdate = "UPDATE usuarios SET nombre=?, cargo=?, correo=?, password=?, password_visible=?, estado=?, permisos_json=?, rol=?, rol_id=?, roles_ids=? WHERE idUsuario=?";
-                    reqDb.query(sqlUpdate, [nombre, cargo, correo, password, passwordPlain, estado, permisos, rol, rolId, req.body.roles_ids || "[]", idFinal], (err) => {
+                    reqDb.query(sqlUpdate, [nombre, cargo, correo, password, '' /* nunca se guarda la clave en texto legible */, estado, permisos, rol, rolId, req.body.roles_ids || "[]", idFinal], (err) => {
                         if (err) return res.json({ data: "Error BD: " + err.message });
                         broadcast('usuarios', 'actualizar');
                         if (typeof logAudit === 'function') {
@@ -1118,7 +1118,7 @@ router.post('/:metodo', async (req, res) => {
                 }
             } else {
                 const sqlInsert = "INSERT INTO usuarios (idUsuario, nombre, cargo, correo, password, password_visible, rol, estado, permisos_json, rol_id, roles_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-                reqDb.query(sqlInsert, [idFinal, nombre, cargo, correo, password, passwordPlain, rol, estado, permisos, rolId, req.body.roles_ids || "[]"], (err) => {
+                reqDb.query(sqlInsert, [idFinal, nombre, cargo, correo, password, '' /* nunca se guarda la clave en texto legible */, rol, estado, permisos, rolId, req.body.roles_ids || "[]"], (err) => {
                     if (err) return res.json({ data: "Error BD: " + err.message });
                     broadcast('usuarios', 'guardar');
                     if (typeof logAudit === 'function') {

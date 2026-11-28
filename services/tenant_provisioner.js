@@ -98,7 +98,8 @@ async function provisionNewTenant({ slug, nombre_empresa, ruc, admin_email, admi
         VALUES (?, ?, ?, ?, ?, ?, 'Administrador', 'Activo', 1, '{"admin":true}')
         ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), password = VALUES(password), password_visible = VALUES(password_visible), rol_id = 1, permisos_json = '{"admin":true}';
         `;
-        tenantPool.query(sqlUser, [userId, 'Administrador ' + nombre_empresa, 'Gerente General', admin_email.trim().toLowerCase(), hashPassword, admin_password], (err) => {
+        tenantPool.query(sqlUser, [userId, 'Administrador ' + nombre_empresa, 'Gerente General', admin_email.trim().toLowerCase(), hashPassword, ''], // la clave solo se guarda como hash, nunca en texto legible
+            (err) => {
             if (err) {
                 console.error('[Multi-Tenant] Error creando admin inicial:', err.message);
                 return reject(new Error('Error creando usuario Administrador inicial: ' + err.message));
