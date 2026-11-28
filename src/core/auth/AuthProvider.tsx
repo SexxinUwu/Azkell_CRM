@@ -17,6 +17,8 @@ export interface SessionUser {
   email: string;
   roleName: string;
   companyName: string;
+  /** La cuenta debe crear su propia contraseña antes de usar el sistema (usuarios.debe_cambiar_password) */
+  debeCambiarClave?: boolean;
 }
 
 interface SessionPayload {
@@ -38,8 +40,8 @@ interface AuthState {
 /** La contraseña es correcta, pero la cuenta tiene 2FA y falta el código */
 export class Requiere2FA extends Error {}
 
-interface LoginResponse { exito: boolean; requiere2fa?: boolean; mensaje?: string; token?: string; nombre?: string; dni?: string; rol?: string; permisos?: unknown }
-interface PerfilResponse { nombre?: string; correo?: string; rol?: string; permisos?: unknown }
+interface LoginResponse { debe_cambiar_password?: boolean | number; exito: boolean; requiere2fa?: boolean; mensaje?: string; token?: string; nombre?: string; dni?: string; rol?: string; permisos?: unknown }
+interface PerfilResponse { debe_cambiar_password?: boolean | number; nombre?: string; correo?: string; rol?: string; permisos?: unknown }
 interface EmpresaResponse { empresa_nombre?: string }
 
 /** Nombre de la empresa sin "S.A.C." y similares (como en logica.js) */
@@ -93,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (me.rol) localStorage.setItem('fleet_rol', me.rol);
       } catch { /* nada */ }
       guardar({
-        user: { name: me.nombre ?? localStorage.getItem('fleet_user') ?? '', email, roleName, companyName },
+        user: { name: me.nombre ?? localStorage.getItem('fleet_user') ?? '', email, roleName, companyName, debeCambiarClave: !!me.debe_cambiar_password },
         permissions: permisosDesdeMatriz(me.permisos, roleName, email),
       });
     } catch (err) {
@@ -135,7 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('fleet_ultimo_acceso', String(Date.now()));
     } catch { /* sin almacenamiento */ }
     const companyName = await empresaActual();
-    const user: SessionUser = { name: res.nombre ?? '', email, roleName: res.rol ?? '', companyName };
+    const user: SessionUser = { name: res.nombre ?? '', email, roleName: res.rol ?? '', companyName, debeCambiarClave: !!res.debe_cambiar_password };
     guardar({ user, permissions: permisosDesdeMatriz(res.permisos, res.rol, email) });
     return user;
   }, [guardar]);

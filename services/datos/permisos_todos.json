@@ -1,0 +1,396 @@
+{
+ "dashboard": {
+  "l": 1
+ },
+ "op_programacion": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "op_ordenes_viaje": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "op_ordenes_servicio": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "op_facturacion": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "op_rentabilidad": {
+  "l": 1
+ },
+ "op_reporte_viajes": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "op_guias_remision": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "combustible_vales": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "combustible_analisis": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "urea_analisis": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "disponibilidad": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "gps": {
+  "l": 1
+ },
+ "docs_flota": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "placas": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "papeletas": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "entrega_vehiculos": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "checklist": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "ot": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "fallas": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "plan": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "cfg_mant": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "pers_mant": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "mant_dashboard": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "status_rampa": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "insp": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "fleet": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "reportes_ot": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "trabajos_ot": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "neumaticos": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "neumaticos.baja": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "neumaticos.reencauche": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "neumaticos.mover": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "incidencias_ruta": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "siniestros": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "otros_mant": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "cfg_fleetrun": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "dash_alm": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "inv": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "ent_inv": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "rec_compras": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "sal_inv": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "kardex": {
+  "l": 1
+ },
+ "alm_nc": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "almacen_otros": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "gerencia_aprobaciones_oc": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1,
+  "a": 1
+ },
+ "gerencia_aprobaciones_solicitudes": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1,
+  "a": 1
+ },
+ "gerencia_aprobaciones_caja": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1,
+  "a": 1
+ },
+ "cond": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "rrhh_personal": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "rrhh_asistencia": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "rrhh_nomina": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "tesoreria_caja": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "tesoreria_papeletas": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "tesoreria_nc": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1,
+  "a": 1
+ },
+ "tesoreria_pago_req": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "tesoreria_movimientos": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "tesoreria_liquidaciones": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "tesoreria_cuentas": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "tesoreria_bancos": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "tesoreria_centros_costos": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "prov_inv": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "clientes": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "contabilidad_sire": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "conductor_portal": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "seguridad_unidades": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ },
+ "cfg_situacion": {
+  "l": 1,
+  "c": 1,
+  "e": 1,
+  "d": 1
+ }
+}

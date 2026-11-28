@@ -1539,8 +1539,6 @@ db.getConnection((err, connection) => {
             (e) => { if (e && e.code !== 'ER_DUP_FIELDNAME') console.warn('ALTER ultimo_ip:', e.message); });
         connection.query(`ALTER TABLE usuarios ADD COLUMN ultimo_dispositivo VARCHAR(200) NULL DEFAULT NULL`,
             (e) => { if (e && e.code !== 'ER_DUP_FIELDNAME') console.warn('ALTER ultimo_dispositivo:', e.message); });
-        connection.query(`ALTER TABLE usuarios ADD COLUMN password_visible VARCHAR(255) NOT NULL DEFAULT ''`,
-            (e) => { if (e && e.code !== 'ER_DUP_FIELDNAME') console.warn('ALTER password_visible:', e.message); });
             
         // Módulo Perfil
         const perfilCols = [
@@ -2538,6 +2536,7 @@ function verifyTokenBase(req, res, next) {
         dbConn.query(sqlUser, [decoded.correo], (err2, uRows) => {
             if (!err2 && uRows && uRows.length > 0) {
                 const uObj = uRows[0];
+                req.user.debeCambiarPassword = !!uObj.debe_cambiar_password;
                 if (uObj.correo.toLowerCase() === 'admin@azkell.com' || (uObj.rol_id && uObj.rol_es_admin)) {
                     req.user.permisos = JSON.stringify({ admin: true });
                     req.user.rol = uObj.correo.toLowerCase() === 'admin@azkell.com' ? 'Fundador' : (uObj.rol_nombre || 'Administrador');
@@ -2584,9 +2583,18 @@ function tokenDeLaPeticion(req) {
     return token;
 }
 
+// Quien debe cambiar su clave solo puede: cambiarla (con la actual), ver su perfil, el nombre de la empresa y cerrar sesión
+const RUTAS_CON_CLAVE_PENDIENTE = [['PUT', '/perfil/password'], ['GET', '/perfil/me'], ['GET', '/configuracion'], ['POST', '/auth/logout'], ['GET', '/tenant-logo']];
+function bloqueadoPorClavePendiente(req) {
+    if (!req.user || !req.user.debeCambiarPassword) return false;
+    const ruta = String(req.originalUrl || req.url || '').split('?')[0].replace(/^\/api/, '').replace(/\/+$/, '');
+    return !RUTAS_CON_CLAVE_PENDIENTE.some(([m, r]) => m === req.method && (ruta === r || (r === '/tenant-logo' && ruta.startsWith(r))));
+}
+
 function verifyToken(req, res, next) {
     verifyTokenBase(req, res, () => {
         if (!req.user) return next(); // ruta pública: no hay sesión que comprobar
+        if (bloqueadoPorClavePendiente(req)) return res.status(403).json({ error: 'Debes cambiar tu contraseña antes de continuar.', codigo: 'debe_cambiar_password' });
         const token = tokenDeLaPeticion(req);
         const clave = (req.tenantSlug || '') + '|' + token;
         const hasta = _sesionesVigentes.get(clave);
@@ -2962,7 +2970,8 @@ app.post('/api/login', limiterLoginCuenta, (req, res) => {
                     rol: rolFinal,
                     permisos: permisosFinales,
                     rol_color: usuario.rol_color || null,
-                    rol_id: usuario.rol_id || null
+                    rol_id: usuario.rol_id || null,
+                    debe_cambiar_password: !!usuario.debe_cambiar_password
                 });
 
             } else { loginFallido('contraseña incorrecta', usuario.id ?? null, usuario.nombre); return res.json({ exito: false, mensaje: "Contraseña incorrecta." }); }
@@ -3052,6 +3061,7 @@ app.post('/api/login', limiterLoginCuenta, (req, res) => {
                                 permisos: permisosFinales,
                                 rol_color: usuario.rol_color || null,
                                 rol_id: usuario.rol_id || null,
+                                debe_cambiar_password: !!usuario.debe_cambiar_password,
                                 empresa_slug: t.slug,
                                 empresa_nombre: t.nombre_empresa
                             });
@@ -4199,6 +4209,28 @@ async function prepararUsuario(req, conn, idActual) {
     };
 }
 
+// Lista de usuarios para Usuarios y roles (reemplaza a la ruta antigua /script/obtenerDatosUsuarios). Nunca devuelve claves ni hashes.
+app.get('/api/usuarios-v2', (req, res) => {
+    const targetDb = req.db || db;
+    targetDb.query(`SELECT u.idUsuario, u.nombre, u.dni, u.cargo, u.correo, u.rol, u.estado, u.permisos_json, u.rol_id, u.ultimo_acceso, u.ultimo_ip, u.ultimo_dispositivo,
+                           r.nombre AS rol_nombre, r.color AS rol_color, r.es_admin AS rol_es_admin
+                    FROM usuarios u LEFT JOIN roles r ON u.rol_id = r.id`, (err, filas) => {
+        if (err) return res.status(500).json({ error: err.message });
+        const data = filas.map(r => {
+            const correo = String(r.correo || '').trim().toLowerCase();
+            let permisos = {};
+            let rol = r.rol_nombre || r.rol || 'Personalizado';
+            if (correo === 'admin@azkell.com') { permisos = { admin: true }; rol = 'Fundador'; }
+            else if (r.rol_id && r.rol_es_admin) permisos = { admin: true };
+            else { try { permisos = typeof r.permisos_json === 'string' ? JSON.parse(r.permisos_json || '{}') : (r.permisos_json || {}); if (typeof permisos === 'string') permisos = JSON.parse(permisos); } catch { permisos = {}; } }
+            return { idUsuario: r.idUsuario, nombre: r.nombre, cargo: r.cargo, correo: r.correo, dni: r.dni || '', rol, estado: r.estado,
+                permisos: JSON.stringify(permisos), rol_id: r.rol_id || null, rol_color: r.rol_color || null,
+                ultimo_acceso: r.ultimo_acceso || null, ultimo_ip: r.ultimo_ip || null, ultimo_dispositivo: r.ultimo_dispositivo || null };
+        });
+        res.json({ data });
+    });
+});
+
 app.post('/api/usuarios-v2', async (req, res) => {
     const targetDb = req.db || db;
     let prep;
@@ -4218,8 +4250,8 @@ app.post('/api/usuarios-v2', async (req, res) => {
         }
         const newId = `USR-${maxId + 1}`;
         targetDb.query(
-            'INSERT INTO usuarios (idUsuario, nombre, dni, cargo, correo, password, password_visible, rol, estado, permisos_json, rol_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-            [newId, d.nombre, d.dni, d.cargo, d.correo, hashedPassword, '', d.rolEtiqueta, d.estado, '{}', d.rolId],
+            'INSERT INTO usuarios (idUsuario, nombre, dni, cargo, correo, password, rol, estado, permisos_json, rol_id) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [newId, d.nombre, d.dni, d.cargo, d.correo, hashedPassword, d.rolEtiqueta, d.estado, '{}', d.rolId],
             (err2) => {
                 if (err2) return res.status(err2.code === 'ER_DUP_ENTRY' ? 409 : 500).json({ error: err2.code === 'ER_DUP_ENTRY' ? 'Ya existe un usuario con ese correo o DNI de acceso.' : err2.message });
                 broadcast('usuarios', 'crear');
@@ -4247,7 +4279,6 @@ app.put('/api/usuarios-v2/:id', async (req, res) => {
     const values = [d.nombre, d.dni, d.cargo, d.correo, d.estado, d.rolEtiqueta, d.rolId];
     if (d.clave) {
         fields.push('password=?'); values.push(await bcrypt.hash(d.clave, 10));
-        fields.push('password_visible=?'); values.push('');
     }
     values.push(id);
     // "Antes" para el registro firmado: los datos del usuario tal como estaban (nunca la clave)
@@ -4315,8 +4346,8 @@ app.post('/api/cambiar-password', async (req, res) => {
         const motivo = await require('./services/politica_clave').motivoClaveRechazada(passwordNueva, passwordActual);
         if (motivo) return res.status(400).json({ error: motivo });
         const nuevoHash = await bcrypt.hash(passwordNueva, 10);
-        db.query('UPDATE usuarios SET password=?, password_visible=? WHERE correo=?',
-            [nuevoHash, '', correo],
+        db.query('UPDATE usuarios SET password=?, debe_cambiar_password=0 WHERE correo=?',
+            [nuevoHash, correo],
             (err2) => {
                 if (err2) return res.status(500).json({ error: err2.message });
                 logAudit(correo, 'usuarios', 'CAMBIÓ CONTRASEÑA', 'Auto-cambio de clave');

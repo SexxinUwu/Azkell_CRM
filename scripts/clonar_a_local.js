@@ -118,8 +118,8 @@ async function crearUsuariosPrueba(dst, nombre) {
     if (!rol) return null;
     await dst.query('DELETE FROM usuarios WHERE correo = ?', [correo]);
     await dst.query(
-      "INSERT INTO usuarios (idUsuario, nombre, dni, cargo, correo, password, password_visible, rol, estado, permisos_json, rol_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-      [id, nombreU, '', 'Prueba local', correo, hash, '', rol.nombre, 'Activo', '{}', rol.id]);
+      "INSERT INTO usuarios (idUsuario, nombre, dni, cargo, correo, password, rol, estado, permisos_json, rol_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+      [id, nombreU, '', 'Prueba local', correo, hash, rol.nombre, 'Activo', '{}', rol.id]);
     return { correo, rol: rol.nombre };
   };
   const creados = [

@@ -61,34 +61,16 @@ function usuarioActivo(u: Usuario): boolean {
 
 // ─── Hooks ───────────────────────────────────────────────────────────────────
 
-// El servidor manda cada usuario como fila, en el mismo orden que usa la versión actual
-// (routes/legacy.js → obtenerDatosUsuarios). Aquí se convierte a objeto para la pantalla.
-function desdeFila(f: unknown[]): Usuario {
-  return {
-    idUsuario: String(f[0] ?? ''),
-    nombre: String(f[1] ?? ''),
-    cargo: String(f[2] ?? ''),
-    correo: String(f[3] ?? ''),
-    rol: String(f[4] ?? ''),
-    estado: String(f[5] ?? ''),
-    permisos: f[7],
-    rol_id: (f[8] as number | string | null) ?? null,
-    rol_color: f[9] ?? null,
-    ultimo_acceso: f[10] ? String(f[10]) : undefined,
-    dni: String(f[13] ?? ''),
-  };
-}
-
 function useUsuarios() {
   return useQuery<Usuario[]>({
     queryKey: ['sistema', 'usuarios'],
     queryFn: async () => {
-      const r = await api<unknown>('/script/obtenerDatosUsuarios', { method: 'POST', body: { args: [] } });
+      const r = await api<unknown>('/usuarios-v2');
       const filas = Array.isArray(r) ? r : (r as { data?: unknown } | null)?.data;
       if (!Array.isArray(filas)) {
         throw new Error(typeof filas === 'string' ? filas : 'No se pudieron cargar los usuarios.');
       }
-      return filas.map(f => (Array.isArray(f) ? desdeFila(f) : (f as Usuario)));
+      return filas as Usuario[];
     },
     staleTime: 60_000,
   });

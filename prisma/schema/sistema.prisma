@@ -161,7 +161,7 @@ model Usuario {
   cargo              String    @default("") @db.VarChar(100)
   correo             String    @unique(map: "uq_correo") @db.VarChar(150)
   password           String    @default("") @db.VarChar(255)
-  password_visible   String    @default("") @db.VarChar(255)
+  debe_cambiar_password Boolean @default(false)
   rol                String    @default("usuario") @db.VarChar(50)
   estado             String    @default("Activo") @db.VarChar(20)
   permisos_json      Json?

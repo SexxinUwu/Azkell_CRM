@@ -6,6 +6,8 @@
  */
 
 const { DEFAULT_MARCAS, DEFAULT_MEDIDAS, DEFAULT_MODELOS, DEFAULT_ACCIONES } = require('./catalogos_neumaticos');
+// Todos los módulos con todas sus acciones (se regenera con: node scripts/generar_permisos_sistemas.js)
+const PERMISOS_TODOS = require('./datos/permisos_todos.json');
 
 /** Carga las semillas en la base de una empresa. `pool` debe estar conectado a esa base. */
 async function sembrarEmpresa(pool) {
@@ -13,8 +15,10 @@ async function sembrarEmpresa(pool) {
         await promisePool.query("INSERT IGNORE INTO configuracion_erp (clave, valor) VALUES ('empresa_nombre', 'Azkell Fleet')");
         await promisePool.query("INSERT IGNORE INTO configuracion_erp (clave, valor) VALUES ('empresa_logo', '')");
         await promisePool.query("INSERT IGNORE INTO roles (id, nombre, color, permisos_json, es_admin, orden) VALUES (1, 'Administrador', '#5865F2', '{\"admin\":true}', 1, 1)");
-        await promisePool.query("INSERT IGNORE INTO roles (id, nombre, color, permisos_json, es_admin, orden) VALUES (2, 'Tesorería', '#10b981', '{\"dashboard\":{\"l\":1},\"tesoreria_caja\":{\"l\":1,\"c\":1,\"e\":1,\"d\":0},\"tesoreria_liquidaciones\":{\"l\":1,\"c\":1,\"e\":1,\"d\":0},\"tesoreria_cuentas\":{\"l\":1,\"c\":1,\"e\":1,\"d\":0},\"tesoreria_bancos\":{\"l\":1,\"c\":1,\"e\":1,\"d\":0},\"tesoreria_centros_costos\":{\"l\":1,\"c\":1,\"e\":1,\"d\":0}}', 0, 2)");
-        await promisePool.query("INSERT IGNORE INTO roles (id, nombre, color, permisos_json, es_admin, orden) VALUES (3, 'Conductor', '#22c55e', '{\"dashboard\":{\"l\":0},\"conductor_portal\":{\"l\":1,\"c\":1,\"e\":1,\"d\":0}}', 0, 3)");
+        // Roles de toda empresa nueva: Administrador (todo, es admin) y Sistemas (todo marcado, pero SIN ser administrador; la marca `sistemas` le abre
+        // Usuarios, Roles, Auditoría, API, Empresa, Notificaciones e Integraciones). Los demás roles los crea cada empresa.
+        await promisePool.query("INSERT IGNORE INTO roles (id, nombre, color, permisos_json, es_admin, orden) VALUES (2, 'Sistemas', '#0ea5e9', ?, 0, 2)",
+            [JSON.stringify({ ...PERMISOS_TODOS, sistemas: true })]);
         
         // Catálogos semillas predeterminados (INSERT IGNORE garantiza no alterar Marsisa ni datos existentes)
         await promisePool.query("INSERT IGNORE INTO cat_situaciones (id, codigo, descripcion) VALUES (1, 'S01', 'En Espera'), (2, 'S02', 'En Diagnóstico'), (3, 'S03', 'En Reparación'), (4, 'S04', 'Finalizada')");
