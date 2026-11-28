@@ -36,7 +36,10 @@ function getMasterPool() {
             ssl: DB_SSL,
             charset: 'utf8mb4',
             waitForConnections: true,
-            connectionLimit: 10,
+            // MySQL admite 151 conexiones entre todas las empresas y copias del servidor: tope bajo y las ociosas se cierran (antes 10 fijas por pool)
+            connectionLimit: Number(process.env.POOL_LIMITE_MASTER) || 4,
+            maxIdle: 1,
+            idleTimeout: 60000,
             enableKeepAlive: true
         });
 
@@ -108,7 +111,10 @@ function getTenantPool(dbName) {
         ssl: DB_SSL,
         charset: 'utf8mb4',
         waitForConnections: true,
-        connectionLimit: 15,
+        // Antes 15 fijas por empresa (4 empresas = 60 conexiones abiertas aunque nadie las use). POOL_LIMITE las ajusta sin tocar el código
+        connectionLimit: Number(process.env.POOL_LIMITE) || 6,
+        maxIdle: 2,
+        idleTimeout: 60000,
         enableKeepAlive: true
     });
 
