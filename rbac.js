@@ -78,6 +78,9 @@ module.exports = function globalRBAC(req, res, next) {
     const leer = (...claves) => (req.method === 'GET' ? [...claves, 'otros_mant'] : []);
     // Ventanas del hub «Otros» de Mantenimiento: el permiso del hub (con sus acciones ver, crear, editar y eliminar) gobierna TODAS sus ventanas, también al escribir
     const otros = (...claves) => [...claves, 'otros_mant'];
+    // Compatibilidad: «ot» y «fallas» son permisos nuevos del catálogo y los roles guardados aún no los tienen. Quien ya podía crear o editar con trabajos_ot,
+    // status_rampa o checklist (como antes) sigue pudiendo, en todos los métodos. Se retirarán cuando los roles se migren a «ot» y «fallas».
+    const compat = (...claves) => claves;
 
     // Si es un script legacy, forzar la acción según el nombre de la operación
     if (path.startsWith('/script/obtener') || path.startsWith('/script/buscar')) accion = 'l';
@@ -347,37 +350,37 @@ module.exports = function globalRBAC(req, res, next) {
         mod = ['op_programacion', 'op_guias_remision', 'op_ordenes_viaje', 'combustible_analisis', 'combustible_vales', 'placas', 'fleet'];
     }
     else if (path.startsWith('/taller-rampas') || path.startsWith('/taller/entradas') || path.startsWith('/taller/status') || path.startsWith('/taller/kanban') || path === '/taller/ingreso') {
-        mod = ['status_rampa', ...leer('ot', 'trabajos_ot')];
+        mod = ['status_rampa', ...compat('ot', 'trabajos_ot')];
     }
     else if (path.startsWith('/taller-personal') || path.startsWith('/taller/personal')) mod = otros('pers_mant');
     // Órdenes de trabajo: ingreso y OT, sus servicios y su PDF (el POST solo convierte el documento, no guarda nada)
     else if (path.startsWith('/ordenes') || path.startsWith('/taller/generar_ot') || path.startsWith('/ot-servicios') || path.startsWith('/taller/ot-servicios')) {
-        mod = ['ot', ...leer('status_rampa', 'trabajos_ot', 'reportes_ot')];
+        mod = ['ot', ...compat('status_rampa', 'trabajos_ot'), ...leer('reportes_ot', 'sal_inv')];
     }
     else if (path === '/ot-pdf') { mod = ['ot', 'trabajos_ot', 'reportes_ot']; accion = 'l'; }
     // Materiales de la OT (y los repuestos de un trabajo)
     else if (path.startsWith('/ot-materiales') || path.startsWith('/taller/ot-materiales') || path.startsWith('/taller/repuestos') || /^\/taller\/trabajos\/[^/]+\/repuestos$/.test(path)) {
-        mod = ['ot', ...leer('trabajos_ot', 'status_rampa')];
+        mod = ['ot', ...compat('trabajos_ot', 'status_rampa'), ...leer('sal_inv', 'inv')];
     }
     // Trabajos de la OT y técnicos; regularizar técnicos es una edición del trabajo
     else if (path.startsWith('/taller/trabajos') || path.startsWith('/ot-trabajos') || path.startsWith('/ot-horas-tecnicos') || path.startsWith('/ot-tecnicos-disponibles') || path.startsWith('/ot-ultimo-dia')) {
-        mod = ['trabajos_ot', ...leer('ot', 'status_rampa', 'reportes_ot')];
+        mod = ['trabajos_ot', ...compat('ot', 'status_rampa'), ...leer('reportes_ot')];
         if (path.startsWith('/ot-trabajos/regularizar-tecnicos')) accion = 'e';
     }
-    else if (path.startsWith('/taller/historial')) mod = ['ot', ...leer('trabajos_ot', 'reportes_ot')];
+    else if (path.startsWith('/taller/historial')) mod = ['ot', ...compat('trabajos_ot', 'status_rampa'), ...leer('reportes_ot')];
     else if (path.startsWith('/checklist') || path.startsWith('/mantenimiento/checklist')) {
         if (req.user && req.user.rol && req.user.rol.toLowerCase().includes('conductor')) {
             return next();
         }
         // Generar OT desde el checklist crea órdenes de trabajo: pide el permiso de OT
-        if (/\/generar-ots$/.test(path)) mod = ['ot'];
+        if (/\/generar-ots$/.test(path)) mod = ['ot', ...compat('trabajos_ot', 'status_rampa')];
         else {
             mod = ['checklist', ...leer('ot', 'seguridad_unidades')];
             // Quitar una falla o restaurar la configuración es una edición del checklist
             if (/\/(quitar-falla|restaurar)$/.test(path)) accion = 'e';
         }
     }
-    else if (path.startsWith('/fallas')) mod = ['fallas', ...leer('checklist')];
+    else if (path.startsWith('/fallas')) mod = ['fallas', ...compat('status_rampa', 'checklist', 'incidencias_ruta'), ...leer('ot')];
     else if (path.startsWith('/2fa')) {
         // 2FA es gestión personal de cuenta: cualquier usuario autenticado puede usar estas rutas
         return next();
@@ -435,7 +438,7 @@ module.exports = function globalRBAC(req, res, next) {
         if (/\/(bulk-delete|eliminarGrupo)$/.test(path)) accion = 'd';   // borrar en lote
         if (path === '/tipos-preventivo/sync-desde-frecuencias') accion = 'e';
     }
-    else if (path.startsWith('/backlog') || path.startsWith('/ot-backlog')) mod = ['ot', ...leer('status_rampa', 'trabajos_ot', 'reportes_ot')];
+    else if (path.startsWith('/backlog') || path.startsWith('/ot-backlog')) mod = ['ot', ...compat('status_rampa', 'trabajos_ot'), ...leer('reportes_ot')];
     // Legacy & API Endpoints
     else if (path.startsWith('/placas') || path.startsWith('/placa') || path.toLowerCase().includes('placa')) mod = ['placas', 'fleet'];
     // «conductores» no existe en el catálogo de permisos: la clave es cond
