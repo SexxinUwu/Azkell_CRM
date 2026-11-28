@@ -6,6 +6,8 @@
 // Mientras convivan las dos versiones, el servidor sigue validando con la matriz (rbac.js).
 
 export const ADMIN = '*';
+/** Rol «Sistemas»: abre Usuarios, Roles, Auditoría, API, Empresa, Notificaciones e Integraciones sin ser administrador (marca `sistemas` en el rol, solo desde la base de datos) */
+export const SISTEMAS = 'sistemas.ver';
 
 const ACCIONES: Record<string, string> = { l: 'ver', c: 'crear', e: 'editar', d: 'eliminar', a: 'aprobar' };
 const activo = (v: unknown) => v === 1 || v === true || v === '1';

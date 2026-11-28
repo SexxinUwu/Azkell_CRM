@@ -687,7 +687,7 @@ app.post('/api/configuracion', verifyToken, async (req, res) => {
         const payload = req.body;
         // Datos de la empresa: solo administrador. El único dato que no es de empresa son los umbrales de Fleetrun,
         // que guarda Mantenimiento con su permiso de configuración (cfg_fleetrun, acción editar).
-        if (!esAdminPeticion(req)) {
+        if (!esSistemasPeticion(req)) {
             const soloUmbrales = Object.keys(payload || {}).every(c => c === 'fleetrun_uts_umbrales');
             let pu = {}; try { pu = JSON.parse(req.user.permisos || '{}'); } catch { pu = {}; }
             const puedeUmbrales = soloUmbrales && ['cfg_fleetrun', 'otros_mant'].some(k => pu[k] && (pu[k].e === 1 || pu[k].e === true));
@@ -4037,7 +4037,7 @@ app.post('/api/roles', (req, res) => {
     if (es_admin && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede crear un rol de administrador.' });
     targetDb.query(
         'INSERT INTO roles (nombre, color, permisos_json, es_admin, orden) VALUES (?, ?, ?, ?, ?)',
-        [nombre, color || '#5865F2', permisos_json || '{}', es_admin ? 1 : 0, orden || 0],
+        [nombre, color || '#5865F2', permisosConMarcaSistemas(permisos_json || '{}', '{}'), es_admin ? 1 : 0, orden || 0],
         (err, result) => {
             if (err) return res.status(500).json({ error: err.message });
             broadcast('usuarios', 'crear_rol');
@@ -4055,11 +4055,12 @@ app.post('/api/roles', (req, res) => {
 });
 
 app.put('/api/roles/:id', (req, res) => {
-    const { nombre, color, permisos_json, es_admin, orden } = req.body;
+    const { nombre, color, es_admin, orden } = req.body;
     const { id } = req.params;
     const targetDb = req.db || db;
     targetDb.query('SELECT nombre, color, permisos_json, es_admin, orden FROM roles WHERE id=?', [id], (errA, filasA) => {
         const antes = (!errA && filasA && filasA[0]) ? filasA[0] : {};
+        const permisos_json = permisosConMarcaSistemas(req.body.permisos_json || '{}', antes.permisos_json);
         if ((es_admin || antes.es_admin) && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede editar un rol de administrador o darle ese acceso a otro rol.' });
         targetDb.query(
             'UPDATE roles SET nombre=?, color=?, permisos_json=?, es_admin=?, orden=? WHERE id=?',
@@ -4096,8 +4097,9 @@ app.put('/api/roles/:id', (req, res) => {
 app.delete('/api/roles/:id', (req, res) => {
     const { id } = req.params;
     const targetDb = req.db || db;
-    targetDb.query('SELECT nombre, es_admin FROM roles WHERE id = ?', [id], (errN, filasN) => {
+    targetDb.query('SELECT nombre, es_admin, permisos_json FROM roles WHERE id = ?', [id], (errN, filasN) => {
         const nombreRol = (!errN && filasN && filasN[0]) ? filasN[0].nombre : `ID ${id}`;
+        if (filasN && filasN[0] && rolTieneMarcaSistemas(filasN[0].permisos_json) && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede eliminar el rol de Sistemas.' });
         if (filasN && filasN[0] && filasN[0].es_admin && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede eliminar un rol de administrador.' });
         targetDb.query('SELECT COUNT(*) AS cnt FROM usuarios WHERE rol_id = ?', [id], (err, results) => {
             if (err) return res.status(500).json({ error: err.message });
@@ -4120,6 +4122,22 @@ app.delete('/api/roles/:id', (req, res) => {
 
 // Reglas de seguridad de usuarios y roles
 const CORREO_FUNDADOR = 'admin@azkell.com';
+// Rol «Sistemas»: marca `sistemas: true` en el permisos_json del rol. Solo se pone en la base de datos: ni la pantalla ni la API la dan, la quitan ni la copian a otro rol.
+function esSistemasPeticion(req) {
+    if (esAdminPeticion(req)) return true;
+    try { return JSON.parse((req.user && req.user.permisos) || '{}').sistemas === true; } catch { return false; }
+}
+function rolTieneMarcaSistemas(permisosJson) {
+    try { return JSON.parse(permisosJson || '{}').sistemas === true; } catch { return false; }
+}
+/** Permisos que se guardan: se quita cualquier `sistemas` que venga de fuera y se conserva el que el rol ya tenía */
+function permisosConMarcaSistemas(entrada, antesJson) {
+    let nuevo = {};
+    try { nuevo = typeof entrada === 'string' ? JSON.parse(entrada || '{}') : (entrada || {}); } catch { nuevo = {}; }
+    delete nuevo.sistemas;
+    if (rolTieneMarcaSistemas(antesJson)) nuevo.sistemas = true;
+    return JSON.stringify(nuevo);
+}
 function esAdminPeticion(req) {
     if (req.user && String(req.user.correo || '').toLowerCase() === CORREO_FUNDADOR) return true;
     try { return JSON.parse((req.user && req.user.permisos) || '{}').admin === true; } catch { return false; }
@@ -4140,16 +4158,19 @@ async function prepararUsuario(req, conn, idActual) {
     // Rol elegido: su nombre se guarda como etiqueta y su marca es_admin decide los privilegios
     let rolFila = null;
     if (rolId) {
-        [rolFila] = await consultar(conn, 'SELECT id, nombre, es_admin FROM roles WHERE id=?', [rolId]);
+        [rolFila] = await consultar(conn, 'SELECT id, nombre, es_admin, permisos_json FROM roles WHERE id=?', [rolId]);
         if (!rolFila) return { error: 'El rol elegido ya no existe.', codigo: 400 };
+        // El acceso de Sistemas es exclusivo: solo un administrador lo asigna
+        if (rolTieneMarcaSistemas(rolFila.permisos_json) && !esAdminPeticion(req)) return { error: 'Solo un administrador puede asignar el rol de Sistemas.', codigo: 403 };
     }
     const esFundadorNuevo = acceso === CORREO_FUNDADOR;
     const soyAdmin = esAdminPeticion(req);
     // Solo un administrador puede dar un rol de administrador o crear la cuenta del fundador
     if (((rolFila && rolFila.es_admin) || esFundadorNuevo) && !soyAdmin) return { error: 'Solo un administrador puede asignar un rol de administrador.', codigo: 403 };
     if (idActual) {
-        const [actual] = await consultar(conn, 'SELECT u.correo, r.es_admin FROM usuarios u LEFT JOIN roles r ON r.id = u.rol_id WHERE u.idUsuario=?', [idActual]);
+        const [actual] = await consultar(conn, 'SELECT u.correo, r.es_admin, r.permisos_json AS rol_permisos FROM usuarios u LEFT JOIN roles r ON r.id = u.rol_id WHERE u.idUsuario=?', [idActual]);
         if (!actual) return { error: 'El usuario ya no existe.', codigo: 404 };
+        if (rolTieneMarcaSistemas(actual.rol_permisos) && !esAdminPeticion(req)) return { error: 'Solo un administrador puede modificar a un usuario de Sistemas.', codigo: 403 };
         const eraFundador = String(actual.correo || '').trim().toLowerCase() === CORREO_FUNDADOR;
         if (eraFundador && String((req.user && req.user.correo) || '').toLowerCase() !== CORREO_FUNDADOR) return { error: 'Solo el fundador puede modificar su propia cuenta.', codigo: 403 };
         if (actual.es_admin && !soyAdmin) return { error: 'Solo un administrador puede modificar a otro administrador.', codigo: 403 };
@@ -4257,13 +4278,14 @@ app.put('/api/usuarios-v2/:id', async (req, res) => {
 app.delete('/api/usuarios-v2/:id', (req, res) => {
     const targetDb = req.db || db;
     const { id } = req.params;
-    targetDb.query('SELECT u.idUsuario, u.nombre, u.correo, u.rol, r.es_admin FROM usuarios u LEFT JOIN roles r ON r.id = u.rol_id WHERE u.idUsuario=?', [id], (errS, filas) => {
+    targetDb.query('SELECT u.idUsuario, u.nombre, u.correo, u.rol, r.es_admin, r.permisos_json AS rol_permisos FROM usuarios u LEFT JOIN roles r ON r.id = u.rol_id WHERE u.idUsuario=?', [id], (errS, filas) => {
         if (errS) return res.status(500).json({ error: errS.message });
         const u = filas && filas[0];
         if (!u) return res.status(404).json({ error: 'El usuario ya no existe.' });
         const correo = String(u.correo || '').trim().toLowerCase();
         if (correo === 'admin@azkell.com' || u.rol === 'Fundador') return res.status(403).json({ error: 'El usuario fundador no se puede eliminar.' });
         if (u.es_admin && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede eliminar a otro administrador.' });
+        if (rolTieneMarcaSistemas(u.rol_permisos) && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede eliminar a un usuario de Sistemas.' });
         const yo = String((req.user && (req.user.correo || req.user.email)) || '').trim().toLowerCase();
         if (yo && yo === correo) return res.status(400).json({ error: 'No puedes eliminar tu propio usuario.' });
         targetDb.query('DELETE FROM usuarios WHERE idUsuario=?', [id], (err) => {
