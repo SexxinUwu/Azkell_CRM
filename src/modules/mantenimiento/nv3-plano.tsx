@@ -152,6 +152,8 @@ export function PlanoTecnico({ configuracion, llantas, activa, sobre, camion = f
           }}>
           <g data-ntb-pos={r.pos} className={`nv3-plano__llanta${esActiva ? ' nv3-plano__llanta--activa' : ''}${esDestino ? ' nv3-plano__llanta--destino' : ''}${anim ? ' pt-llanta' : ''}`} style={d(750 + idx * 70)}
             aria-label={`Llanta ${r.pos}: ${dato ? 'montada' : 'libre'}`} role="button" tabIndex={-1}>
+            {/* Zona de toque: todo el recuadro de la posición (y un margen para el dedo) responde, no solo el borde de una posición vacía sin relleno */}
+            <rect className="nv3-plano__toque" x={r.x - w / 2 - 5} y={r.y - h / 2 - 5} width={w + 10} height={h + 10} rx={8} fill="transparent" stroke="none" pointerEvents="all" />
             <rect className="nv3-plano__marco" x={r.x - w / 2 - 6} y={r.y - h / 2 - 6} width={w + 12} height={h + 12} rx={9} />
             {dato ? (
               <>
@@ -164,7 +166,7 @@ export function PlanoTecnico({ configuracion, llantas, activa, sobre, camion = f
                 <rect x={r.x - w / 2 - 2.5} y={r.y - h / 2 - 2.5} width={w + 5} height={h + 5} rx={7.5} fill="none" stroke={aro} strokeWidth={2.4} />
               </>
             ) : (
-              <rect x={r.x - w / 2} y={r.y - h / 2} width={w} height={h} rx={5} fill="none" stroke="var(--label-3)" strokeWidth={1.4} strokeDasharray="4 3" />
+              <rect x={r.x - w / 2} y={r.y - h / 2} width={w} height={h} rx={5} fill="transparent" stroke="var(--label-3)" strokeWidth={1.4} strokeDasharray="4 3" pointerEvents="all" />
             )}
             {!sinNumeros && <circle cx={r.x} cy={r.y} r={8.5} fill="#ffffff" opacity={dato ? 0.92 : 0.6} />}
             {!sinNumeros && <text x={r.x} y={r.y + 3.6} textAnchor="middle" fontSize={r.pos.length > 2 ? 7.5 : 9.5} fontWeight={700} fill="#1c1c1e" pointerEvents="none">{r.pos}</text>}
