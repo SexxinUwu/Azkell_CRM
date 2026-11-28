@@ -144,7 +144,7 @@ const SECCIONES_BASE: NavSection[] = [
   {
     title: 'Mantenimiento',
     items: [
-      { key: 'mant-dashboard', label: 'Dashboard mantenimiento', to: '/mantenimiento/dashboard', icon: LayoutDashboard, permissions: ver('mant_dashboard', 'dashboard', 'status_rampa', 'checklist') },
+      { key: 'mant-dashboard', label: 'Dashboard mantenimiento', to: '/mantenimiento/dashboard', icon: LayoutDashboard, permissions: ver('mant_dashboard', 'status_rampa', 'ot', 'trabajos_ot') },
       { key: 'status-rampa', label: 'Estado de rampas', to: '/mantenimiento/status-rampa', icon: Wrench, permissions: ver('status_rampa') },
       { key: 'inspecciones', label: 'Análisis de inspecciones', to: '/inspecciones', icon: ClipboardList, permissions: ver('insp') },
       { key: 'fleetrun', label: 'Mantenimiento preventivo', to: '/mantenimiento/fleetrun', icon: Gauge, permissions: ver('fleet') },

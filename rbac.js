@@ -75,7 +75,7 @@ module.exports = function globalRBAC(req, res, next) {
     // Mantenimiento: cada ruta pide el permiso de su módulo del catálogo (src/modules/sistema/permisosCatalogo.ts).
     // leer(): en GET, las pantallas del taller también leen los datos de las demás; «Otros» (otros_mant) da lectura a sus ventanas.
     // Escribir (POST, PUT, PATCH, DELETE) siempre pide el permiso del módulo de la ruta.
-    const leer = (...claves) => (req.method === 'GET' ? [...claves, 'otros_mant'] : []);
+    const leer = (...claves) => (req.method === 'GET' ? [...claves, 'otros_mant', 'mant_dashboard'] : []);
     // Ventanas del hub «Otros» de Mantenimiento: el permiso del hub (con sus acciones ver, crear, editar y eliminar) gobierna TODAS sus ventanas, también al escribir
     const otros = (...claves) => [...claves, 'otros_mant'];
     // Compatibilidad: «ot» y «fallas» son permisos nuevos del catálogo y los roles guardados aún no los tienen. Quien ya podía crear o editar con trabajos_ot,
@@ -166,7 +166,7 @@ module.exports = function globalRBAC(req, res, next) {
     else if (scriptLectura && scriptLectura[1] !== 'obtenerDatosUsuarios') { mod = SCRIPT_LECTURA[scriptLectura[1]] || []; accion = 'l'; }
     else if (path.startsWith('/disponibilidad-flota') || path.toLowerCase().includes('disponibilidad')) {
         // Leer la disponibilidad: también GPS (ubicación), Inspecciones y OT (marcar la unidad «En base» al cerrar la OT)
-        mod = req.method === 'GET' ? ['disponibilidad', 'gps', 'insp', 'ot'] : ['disponibilidad'];
+        mod = req.method === 'GET' ? ['disponibilidad', 'gps', 'insp', 'ot', 'mant_dashboard'] : ['disponibilidad'];
         if (path === '/disponibilidad-flota/pdf') accion = 'l'; /* el PDF no guarda nada */
     }
     else if (path.startsWith('/contabilidad')) mod = ['contabilidad_sire'];
@@ -350,7 +350,7 @@ module.exports = function globalRBAC(req, res, next) {
         mod = ['op_programacion', 'op_guias_remision', 'op_ordenes_viaje', 'combustible_analisis', 'combustible_vales', 'placas', 'fleet'];
     }
     else if (path.startsWith('/taller-rampas') || path.startsWith('/taller/entradas') || path.startsWith('/taller/status') || path.startsWith('/taller/kanban') || path === '/taller/ingreso') {
-        mod = ['status_rampa', ...compat('ot', 'trabajos_ot')];
+        mod = ['status_rampa', ...compat('ot', 'trabajos_ot'), ...leer()];
     }
     else if (path.startsWith('/taller-personal') || path.startsWith('/taller/personal')) mod = otros('pers_mant');
     // Órdenes de trabajo: ingreso y OT, sus servicios y su PDF (el POST solo convierte el documento, no guarda nada)
@@ -373,7 +373,7 @@ module.exports = function globalRBAC(req, res, next) {
             return next();
         }
         // Generar OT desde el checklist crea órdenes de trabajo: pide el permiso de OT
-        if (/\/generar-ots$/.test(path)) mod = ['ot', ...compat('trabajos_ot', 'status_rampa')];
+        if (/\/generar-ots$/.test(path)) mod = ['ot', ...compat('trabajos_ot', 'status_rampa', 'checklist')];
         else {
             mod = ['checklist', ...leer('ot', 'seguridad_unidades')];
             // Quitar una falla o restaurar la configuración es una edición del checklist
@@ -388,7 +388,7 @@ module.exports = function globalRBAC(req, res, next) {
     else if (path.startsWith('/mantenimiento/incidencias') || path.startsWith('/incidencias-ruta')) {
         // Marcar una incidencia como solucionada (PATCH) es una edición
         if (req.method === 'PATCH') accion = 'e';
-        mod = ['incidencias_ruta', ...leer('ot', 'fleet')];
+        mod = ['incidencias_ruta', ...compat('ot', 'status_rampa', 'fleet', 'fleetrun', 'placas'), ...leer()];
     }
     else if (path.startsWith('/telemetria')) {
         mod = ['gps'];
@@ -403,9 +403,9 @@ module.exports = function globalRBAC(req, res, next) {
     else if (path === '/tesoreria/caja' && req.method === 'GET') mod = ['tesoreria_caja', 'gerencia_aprobaciones_caja'];
     else if (/^\/tesoreria\/caja(\/|$)/.test(path)) mod = ['tesoreria_caja'];
     else if (path.startsWith('/tesoreria/caja-chica')) mod = req.method === 'GET' ? ['tesoreria_caja', 'gerencia_aprobaciones_caja'] : ['tesoreria_caja'];
-    else if (path.startsWith('/tesoreria/pago-requerimientos')) mod = req.method === 'GET' ? ['tesoreria_pago_req', 'tesoreria_caja', 'gerencia_aprobaciones_oc'] : ['tesoreria_pago_req', 'tesoreria_caja']; // pagar: también Almacén, con el mismo permiso que ve su botón
+    else if (path.startsWith('/tesoreria/pago-requerimientos')) mod = req.method === 'GET' ? ['tesoreria_pago_req', 'tesoreria_caja', 'gerencia_aprobaciones_oc', 'ent_inv', 'rec_compras'] : ['tesoreria_pago_req', 'tesoreria_caja']; // pagar: también Almacén, con el mismo permiso que ve su botón
     else if (path.startsWith('/tesoreria/cuentas-bancarias')) mod = ['tesoreria_bancos', 'tesoreria_caja']; // Cuentas de proveedores y del personal (misma regla que su pantalla)
-    else if (path.startsWith('/tesoreria/bancos')) mod = req.method === 'GET' ? ['tesoreria_bancos', 'tesoreria_caja', 'tesoreria_pago_req', 'op_ordenes_viaje'] : ['tesoreria_bancos', 'tesoreria_caja'];
+    else if (path.startsWith('/tesoreria/bancos')) mod = req.method === 'GET' ? ['tesoreria_bancos', 'tesoreria_caja', 'tesoreria_pago_req', 'op_ordenes_viaje', 'ent_inv'] : ['tesoreria_bancos', 'tesoreria_caja'];
     else if (path.startsWith('/tesoreria/centros-costos')) mod = req.method === 'GET' ? ['tesoreria_centros_costos', 'tesoreria_caja', 'ent_inv', 'tesoreria_pago_req'] : ['tesoreria_centros_costos', 'tesoreria_caja'];
     else if (path.startsWith('/tesoreria/motivos-gastos')) mod = ['tesoreria_centros_costos', 'tesoreria_caja']; // leer es global (catálogo para órdenes, rendición y portal)
     else if (path.startsWith('/tesoreria/movimientos')) mod = ['tesoreria_movimientos', 'tesoreria_caja'];
@@ -418,10 +418,10 @@ module.exports = function globalRBAC(req, res, next) {
     // PDF de la inspección: el POST solo convierte el documento, no guarda nada; quien ve las inspecciones puede imprimirlas
     else if (path === '/mantenimiento/inspecciones/pdf') { mod = ['insp']; accion = 'l'; }
     // Inspecciones de una OT: las lee Inspecciones y también el detalle de la OT
-    else if (path.startsWith('/inspecciones-por-ot')) mod = ['insp', ...(req.method === 'GET' ? ['ot', 'trabajos_ot'] : [])];
+    else if (path.startsWith('/inspecciones-por-ot')) mod = ['insp', ...(req.method === 'GET' ? ['ot', 'trabajos_ot', 'mant_dashboard'] : [])];
     else if (path.startsWith('/inspecciones') || path.startsWith('/mantenimiento/inspecciones')) mod = ['insp'];
     // Kilometraje histórico diario de las unidades (Mantenimiento preventivo): antes lo leía cualquier sesión
-    else if (path === '/km-historico') mod = ['fleet', 'plan', 'cfg_fleetrun', 'gps'];
+    else if (path === '/km-historico') mod = ['fleet', 'plan', 'cfg_fleetrun', 'gps', 'mant_dashboard', 'disponibilidad', 'insp'];
     // Siniestros y daños (Mantenimiento › Otros): su propio permiso
     // Situaciones del taller (Mantenimiento › Otros): antes sin regla y solo las creaba el administrador
     else if (path.startsWith('/cat-situaciones')) mod = otros('cfg_situacion');
@@ -434,7 +434,7 @@ module.exports = function globalRBAC(req, res, next) {
     // Configuración de mantenimiento: kits, frecuencias, tipos MP, métricas y destinatarios de alertas
     else if (path.startsWith('/mantenimiento-kits') || path.startsWith('/tipos-preventivo') || path.startsWith('/tipos-mantenimiento') || path.startsWith('/config-metrica') || path.startsWith('/destinatarios-alertas') || path === '/testEmail') {
         // Las listas de tipos de MP, kits y métricas también las leen las pantallas del taller y de planificación
-        mod = otros('cfg_mant', ...(req.method === 'GET' ? ['plan', 'ot', 'trabajos_ot', 'status_rampa', 'fleet', 'mant_dashboard', 'insp'] : []));
+        mod = otros('cfg_mant', ...(req.method === 'GET' ? ['plan', 'ot', 'trabajos_ot', 'status_rampa', 'fleet', 'mant_dashboard', 'insp', 'gps', 'disponibilidad', 'docs_flota', 'placas'] : []));
         if (/\/(bulk-delete|eliminarGrupo)$/.test(path)) accion = 'd';   // borrar en lote
         if (path === '/tipos-preventivo/sync-desde-frecuencias') accion = 'e';
     }
@@ -447,7 +447,7 @@ module.exports = function globalRBAC(req, res, next) {
     else if (path.startsWith('/vehiculos-flota') || path.startsWith('/documentos') || path.startsWith('/documento') || path.toLowerCase().includes('documento')) {
         mod = ['docs_flota', 'placas', 'insp', 'ot'];
         // Leer vehículos de flota: también Garita, el acta de entrega y el reporte de fallas
-        if (req.method === 'GET' && path.startsWith('/vehiculos-flota')) mod.push('seguridad_unidades', 'entrega_vehiculos', 'fallas', 'incidencias_ruta');
+        if (req.method === 'GET' && path.startsWith('/vehiculos-flota')) mod.push('seguridad_unidades', 'entrega_vehiculos', 'fallas', 'incidencias_ruta', 'mant_dashboard', 'disponibilidad');
     }
     else if (path.startsWith('/inspecciones') || path.toLowerCase().includes('inspeccion')) mod = ['insp'];
     // Mantenimiento preventivo (Fleetrun): su pantalla es «Mantenimiento preventivo» (permiso fleet)
