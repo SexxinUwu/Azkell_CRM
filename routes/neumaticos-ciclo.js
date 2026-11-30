@@ -401,7 +401,7 @@ module.exports = function (db) {
             const ids = [...new Set(entrada.map(v => txt(v)).filter(Boolean))];
             if (!ids.length) throw avisoCodigo(400, 'Selecciona al menos una llanta');
             if (ids.length > 200) throw avisoCodigo(400, 'Se pueden generar hasta 200 códigos por vez');
-            const asignados = await conTransaccion(pool(req), conn => asignarCodigosFuego(conn, ids));
+            const asignados = await conTransaccion(pool(req), conn => asignarCodigosFuego(conn, ids, undefined, { permitirProvisional: true }));
             res.json({ ok: true, asignados, message: `Se generaron ${asignados.length} códigos de fuego` });
         } catch (err) {
             responder(res, err);

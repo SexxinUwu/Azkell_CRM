@@ -105,6 +105,7 @@ function anchoDe(d: DefColumna, filas: LlantaListado[]): number {
 }
 
 const SIN_CODIGO = 'Sin código de fuego';
+const PROVISIONAL = 'Código provisional';
 
 interface ConfigCodigo {
   ok?: boolean;
@@ -241,12 +242,9 @@ function GenerarCodigosSheet({ open, onClose, seleccionados, onAsignado }: {
   const anio = config.data?.anio ?? 0;
   const ultimo = config.data?.ultimo ?? 0;
   const demasiados = seleccionados.length > MAX_POR_VEZ;
-  const esProvisional = (l: LlantaListado) => l.codigo.toUpperCase().startsWith('PROV-');
-  const aAsignar = seleccionados.filter(l => !esProvisional(l));
-  const provisionales = seleccionados.length - aAsignar.length;
+  const aAsignar = seleccionados;
   let siguiente = ultimo;
   const previa = seleccionados.map(l => {
-    if (esProvisional(l)) return { l, codigo: null as string | null };
     siguiente += 1;
     return { l, codigo: codigoPrevisto(letra ?? '', anio, siguiente) };
   });
@@ -282,11 +280,6 @@ function GenerarCodigosSheet({ open, onClose, seleccionados, onAsignado }: {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s-3)' }}>
           {demasiados && <Notice tone="error">Se pueden generar hasta {MAX_POR_VEZ} códigos por vez.</Notice>}
           {error && <Notice tone="error">{error}</Notice>}
-          {provisionales > 0 && (
-            <p className="nl-conteo">
-              {provisionales} {provisionales === 1 ? 'llanta tiene' : 'llantas tienen'} código provisional: no reciben código de fuego y no se asignan.
-            </p>
-          )}
           <p className="nl-conteo">
             Los códigos se asignan en orden, desde <strong>{codigoPrevisto(letra, anio, ultimo + 1)}</strong>.
           </p>
@@ -297,7 +290,7 @@ function GenerarCodigosSheet({ open, onClose, seleccionados, onAsignado }: {
             <tbody>
               {previa.map(({ l, codigo }) => (
                 <tr key={l.codigo}>
-                  <td className="nl-codigo">{codigo ?? <span className="nl-conteo">No asignable</span>}</td>
+                  <td className="nl-codigo">{codigo}</td>
                   <td><span className="nl-codigo">{l.codigo}</span><span className="nl-previa__medida">{l.medida || '—'}</span></td>
                 </tr>
               ))}
@@ -392,7 +385,7 @@ export function NeumaticosListado() {
 
   // En el filtro «Enviar para reforma» la selección es para la orden de reencauche; en los demás, para el código de fuego
   const modoReforma = filtro === 'enviar_reforma';
-  const seleccionables = filas.filter(l => l.situacion === (modoReforma ? 'Enviar para reforma' : SIN_CODIGO)).map(l => l.codigo);
+  const seleccionables = filas.filter(l => modoReforma ? l.situacion === 'Enviar para reforma' : (l.situacion === SIN_CODIGO || l.situacion === PROVISIONAL)).map(l => l.codigo);
   const todasSeleccionadas = seleccionables.length > 0 && seleccionables.every(cod => seleccion.has(cod));
 
   function alternar(codigo: string) {
@@ -485,7 +478,7 @@ export function NeumaticosListado() {
         <div className="nl-barra">
           {seleccionables.length > 0 && (
             <Button variant="plain" onClick={alternarTodas}>
-              {todasSeleccionadas ? 'Quitar selección' : `Seleccionar ${modoReforma ? 'para reforma' : 'sin código'} (${seleccionables.length})`}
+              {todasSeleccionadas ? 'Quitar selección' : `Seleccionar ${modoReforma ? 'para reforma' : 'sin código de fuego'} (${seleccionables.length})`}
             </Button>
           )}
           {seleccion.size > 0 && modoReforma && puedeReforma && (
@@ -563,7 +556,7 @@ export function NeumaticosListado() {
         </TablaRedimensionable>
       )}
       <GenerarCodigosSheet open={previaAbierta} onClose={() => setPreviaAbierta(false)}
-        seleccionados={filas.filter(l => seleccion.has(l.codigo))}
+        seleccionados={[...seleccion].map(c => filas.find(l => l.codigo === c)).filter((l): l is LlantaListado => !!l)}
         onAsignado={() => {
           setPreviaAbierta(false);
           setSeleccion(new Set());
