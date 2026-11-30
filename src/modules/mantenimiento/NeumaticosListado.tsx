@@ -229,7 +229,7 @@ function CasillaSeleccion({ checked, onChange, label }: { checked: boolean; onCh
 const codigoPrevisto = (letra: string, anio: number, n: number) => `${letra}${String(anio).slice(-2)}${String(n).padStart(5, '0')}`;
 
 /** Máximo de códigos por vez (lo mismo que el servidor) */
-const MAX_POR_VEZ = 200;
+const MAX_POR_VEZ = 2000;
 
 /** Ventana previa: a la izquierda el código que se asignará, a la derecha el neumático elegido */
 function GenerarCodigosSheet({ open, onClose, seleccionados, onAsignado }: {
