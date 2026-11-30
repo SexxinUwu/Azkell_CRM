@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Camera, Check, CheckCheck, ChevronRight, ClipboardCheck, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Camera, Check, CheckCheck, ChevronRight, ClipboardCheck, Images, RotateCcw, X } from 'lucide-react';
 import { Button, PageLoader } from '../../core/ui/Button';
 import { Field, TextInput } from '../../core/ui/Field';
 import { Combobox } from '../../core/ui/Combobox';
@@ -19,7 +19,7 @@ import { MedidorCombustible } from '../../core/ui/MedidorCombustible';
 import { MedidorPorcentaje } from '../../core/ui/MedidorPorcentaje';
 import { AdjuntoEvidencia } from '../../core/ui/AdjuntoEvidencia';
 import {
-  armarDetalles, borrarBorrador, cabeceraDesde, claveRespuesta, guardarBorrador, guardarInspeccion, hoyISO, leerBorrador, leerEvidencia, reducirFoto, respuestasDesde,
+  armarDetalles, borrarBorrador, cabeceraDesde, claveRespuesta, enParalelo, guardarBorrador, guardarInspeccion, hoyISO, leerBorrador, leerEvidencia, reducirFoto, respuestasDesde,
   respuestaVacia, useEsquema, type Cabecera, type Respuesta,
 } from './registro';
 import { Firma, type FirmaHandle } from './Firma';
@@ -82,7 +82,7 @@ export function RegistrarInspeccionPage({ editar = null }: { editar?: Inspeccion
   const bloqueaAuto = !editar;
 
   // Fotos guardadas en S3: se firman para verlas; al guardar se conserva la URL original
-  const urlsFotos = Object.values(resp).map(r => r.foto).filter(f => f.startsWith('https://') && f.includes('.s3.'));
+  const urlsFotos = Object.values(resp).flatMap(r => [r.foto, ...r.fotos]).filter(f => f.startsWith('https://') && f.includes('.s3.'));
   const firmadas = useFotosFirmadas(urlsFotos).data ?? {};
   // Igual que la ficha: una foto de S3 solo se pide con su enlace firmado
   const fotoSrc = (f: string) => (f.includes('.s3.') ? (firmadas[f] ?? '') : f);
@@ -136,11 +136,17 @@ export function RegistrarInspeccionPage({ editar = null }: { editar?: Inspeccion
   const fallasLista = secciones.flatMap((s, si) => s.items.map((it, ii) => ({ s, it, r: resp[claveRespuesta(si, ii)] })))
     .filter(x => x.r?.estado === 'FALLA');
 
-  async function elegirFoto(k: string, archivo: File | undefined) {
-    if (!archivo) return;
-    try { set(k, { foto: await reducirFoto(archivo) }); haptic('selection'); }
-    catch (err) { toast(errorMessage(err), 'error'); }
+  // Varias fotos a la vez (galería) o una tras otra (cámara): se reducen en paralelo y se agregan a las que ya había, sin tope
+  async function agregarFotos(k: string, archivos: FileList | null) {
+    const lista = Array.from(archivos ?? []).filter(a => a.type.startsWith('image/'));
+    if (!lista.length) return;
+    try {
+      const nuevas = await enParalelo(lista, 3, a => reducirFoto(a));
+      setResp(r => { const x = r[k] ?? respuestaVacia(); return { ...r, [k]: { ...x, fotos: [...x.fotos, ...nuevas] } }; });
+      haptic('selection');
+    } catch (err) { toast(errorMessage(err), 'error'); }
   }
+  const quitarFoto = (k: string, n: number) => setResp(r => { const x = r[k] ?? respuestaVacia(); return { ...r, [k]: { ...x, fotos: x.fotos.filter((_, j) => j !== n) } }; });
 
   async function elegirEvidencia(k: string, archivo: File) {
     try { set(k, { foto: await leerEvidencia(archivo) }); haptic('selection'); }
@@ -149,7 +155,7 @@ export function RegistrarInspeccionPage({ editar = null }: { editar?: Inspeccion
 
   async function guardar() {
     if (!cabValida) { setPaso(0); setIntentoCab(true); return; }
-    const conFoto = fallasLista.filter(x => x.r?.foto).length;
+    const conFoto = fallasLista.reduce((n, x) => n + (x.r?.fotos ?? []).filter(f => !f.startsWith('http')).length, 0);
     setGuardado({ fase: 'subiendo', hechas: 0, total: conFoto });
     try {
       const detalles = await armarDetalles(secciones, resp, (hechas, total) => setGuardado({ fase: 'subiendo', hechas, total }), motoraSel);
@@ -332,18 +338,28 @@ export function RegistrarInspeccionPage({ editar = null }: { editar?: Inspeccion
                             <motion.div className="wiz-falla" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={spring}>
                               <textarea className="input wiz-texto" rows={2} value={r.observacion} placeholder="¿Qué encontraste? Ej. fuga en la manguera del radiador"
                                 onChange={e => set(k, { observacion: e.target.value })} />
-                              <div className="wiz-foto">
-                                {r.foto ? (
-                                  <>
-                                    {fotoSrc(r.foto) && <img src={fotoSrc(r.foto)} alt="Foto de la falla" />}
-                                    <button type="button" className="placas-limpiar" onClick={() => set(k, { foto: '' })}><Trash2 size={13} style={{ verticalAlign: '-2px' }} /> Quitar foto</button>
-                                  </>
-                                ) : (
-                                  <label className="wiz-foto__btn pressable">
-                                    <Camera size={17} /> Tomar foto
-                                    <input type="file" accept="image/*" capture="environment" hidden onChange={e => elegirFoto(k, e.target.files?.[0])} />
-                                  </label>
+                              <div className="wiz-fotos">
+                                {r.fotos.length > 0 && (
+                                  <div className="wiz-fotos__grid">
+                                    {r.fotos.map((f, n) => (
+                                      <div key={`${n}-${f.slice(-24)}`} className="wiz-fotos__item">
+                                        {fotoSrc(f) ? <img src={fotoSrc(f)} alt={`Foto ${n + 1} de la falla`} /> : <span className="wiz-fotos__cargando" aria-hidden />}
+                                        <button type="button" aria-label={`Quitar la foto ${n + 1}`} onClick={() => quitarFoto(k, n)}><X size={13} strokeWidth={3} /></button>
+                                      </div>
+                                    ))}
+                                  </div>
                                 )}
+                                <div className="wiz-fotos__botones">
+                                  <label className="wiz-foto__btn pressable">
+                                    <Camera size={17} /> {r.fotos.length ? 'Otra foto' : 'Tomar foto'}
+                                    <input type="file" accept="image/*" capture="environment" hidden onChange={e => { void agregarFotos(k, e.target.files); e.target.value = ''; }} />
+                                  </label>
+                                  <label className="wiz-foto__btn wiz-foto__btn--sec pressable">
+                                    <Images size={17} /> Galería
+                                    <input type="file" accept="image/*" multiple hidden onChange={e => { void agregarFotos(k, e.target.files); e.target.value = ''; }} />
+                                  </label>
+                                  {r.fotos.length > 0 && <span className="t-footnote c-secondary">{r.fotos.length} {r.fotos.length === 1 ? 'foto' : 'fotos'}</span>}
+                                </div>
                               </div>
                             </motion.div>
                           )}
@@ -377,7 +393,7 @@ export function RegistrarInspeccionPage({ editar = null }: { editar?: Inspeccion
                           <div className="row__title">{it.label}</div>
                           <div className="row__subtitle row__subtitle--wrap">{[s.titulo, r?.observacion].filter(Boolean).join(' · ') || s.titulo}</div>
                         </div>
-                        {r?.foto && fotoSrc(r.foto) && <span className="insp-foto"><img src={fotoSrc(r.foto)} alt="" /></span>}
+                        {r?.fotos[0] && fotoSrc(r.fotos[0]) && <span className="insp-foto"><img src={fotoSrc(r.fotos[0])} alt="" />{r.fotos.length > 1 && <span className="insp-foto__mas">+{r.fotos.length - 1}</span>}</span>}
                       </div>
                     ))}
                   </div>

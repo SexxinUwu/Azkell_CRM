@@ -17,7 +17,7 @@ import { Notice } from '../../core/ui/Display';
 import { InspeccionDetalleSheet } from '../mantenimiento/NeumaticosDetalleSheet';
 import { compartirPDF } from '../../core/lib/pdf';
 import { VisorFotos, type FotoVisor } from '../../core/ui/VisorFotos';
-import { clavePlaca, useFotosFirmadas, useInspeccionesNeumaticos, type Inspeccion, type PuntoRevisado } from './api';
+import { clavePlaca, fotosDe, useFotosFirmadas, useInspeccionesNeumaticos, type Inspeccion, type PuntoRevisado } from './api';
 import { abrirPdfInspeccion, pdfInspeccion } from './inspeccionPdf';
 import { esDocumentoEvidencia } from '../../core/ui/AdjuntoEvidencia';
 
@@ -40,13 +40,13 @@ export function InspeccionFicha({ inspeccion, onClose }: { inspeccion: Inspeccio
   const [confirmar, setConfirmar] = useState<'mecanica' | 'neumaticos' | null>(null);
   const [eliminando, setEliminando] = useState(false);
 
-  const fotos = useMemo(() => [...(i?.puntos.map(p => p.foto).filter(Boolean) ?? []), i?.firma ?? ''].filter(Boolean), [i]);
+  const fotos = useMemo(() => [...(i?.puntos.flatMap(fotosDe) ?? []), i?.firma ?? ''].filter(Boolean), [i]);
   const firmadas = useFotosFirmadas(fotos);
   // Las fotos de S3 solo se muestran con su enlace firmado: sin firma todavía, no se pide la dirección pública (daría 403)
   const ver = (url: string) => (url.includes('.s3.') ? (firmadas.data?.[url] ?? '') : url);
   // Abre el visor con todas las fotos de la inspección, empezando por la tocada
   const abrirFoto = (foto: string) => {
-    const lista: FotoVisor[] = (i?.puntos ?? []).filter(p => p.foto && !esDocumentoEvidencia(p.foto)).map(p => ({ url: ver(p.foto), titulo: p.item })).filter(f => f.url);
+    const lista: FotoVisor[] = (i?.puntos ?? []).flatMap(p => fotosDe(p).filter(f => !esDocumentoEvidencia(f)).map(f => ({ url: ver(f), titulo: p.item }))).filter(f => f.url);
     setVisor({ lista, i: Math.max(0, lista.findIndex(f => f.url === ver(foto))) });
   };
 
@@ -229,6 +229,7 @@ export function InspeccionFicha({ inspeccion, onClose }: { inspeccion: Inspeccio
                       ) : (
                         <button type="button" className="insp-foto pressable" onClick={() => abrirFoto(p.foto)} aria-label={`Ver foto de ${p.item}`}>
                           {ver(p.foto) && <img src={ver(p.foto)} alt="" loading="lazy" />}
+                          {fotosDe(p).length > 1 && <span className="insp-foto__mas">+{fotosDe(p).length - 1}</span>}
                         </button>
                       ))}
                     </div>

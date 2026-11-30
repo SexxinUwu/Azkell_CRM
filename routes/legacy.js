@@ -181,13 +181,16 @@ async function procesarHallazgosInspeccion(tdb, req, nextId, datos) {
         const fechaStr = new Date().toLocaleDateString('es-PE', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
         const fallasParaRF = fallas.map(f => {
             const obsText = (f.observacion || f.obs || '').trim() || `Hallazgo en ${f.item} (${nextId})`;
+            // Una falla puede traer varias fotos (f.fotos); f.foto es la primera
+            const fotosFalla = [...(Array.isArray(f.fotos) ? f.fotos : []), f.foto].filter((u, i, a) => typeof u === 'string' && u.startsWith('http') && u.length > 30 && a.indexOf(u) === i);
             return {
                 sistema: f.categoria || 'Inspección Mecánica',
                 item: f.item || 'Componente inspeccionado',
                 obs: obsText,
                 observacion: obsText,
                 estado: 'FALLA',
-                foto: (f.foto && f.foto.startsWith('http') && f.foto.length > 30) ? f.foto : null,
+                foto: fotosFalla[0] || null,
+                fotos: fotosFalla,
                 fecha: fechaStr,
                 origen_inspeccion: nextId,
                 backlog_id: null
@@ -261,7 +264,7 @@ async function procesarHallazgosInspeccion(tdb, req, nextId, datos) {
             if (!isNaN(lastNum)) nextSeq = lastNum + 1;
         }
         const nuevoFolio = `${prefix}${String(nextSeq).padStart(4, '0')}`;
-        const fotosUrls = fallasParaRF.map(f => f.foto).filter(Boolean);
+        const fotosUrls = fallasParaRF.flatMap(f => f.fotos);
 
         const sqlInsert = `
             INSERT INTO reportes_fallas (
