@@ -28,7 +28,7 @@ module.exports = () => {
         try {
             let html = typeof (req.body && req.body.html) === 'string' ? req.body.html : '';
             if (!html.includes('<html')) return res.status(400).json({ error: 'Documento no válido' });
-            const fotos = Array.isArray(req.body.fotos) ? req.body.fotos.slice(0, 60) : [];
+            const fotos = Array.isArray(req.body.fotos) ? req.body.fotos.slice(0, 100) : [];
             const datos = await Promise.all(fotos.map(fotoComoDataUrl));
             html = html.replace(/@@FOTO:(\d+)@@/g, (m, n) => datos[Number(n)] || 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==');
             const { htmlAPdf } = require('../services/ot_pdf');

@@ -5,7 +5,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../core/api/client';
 
-export interface PuntoRevisado { categoria: string; item: string; estado: string; observacion: string; foto: string }
+/** `foto` es la primera foto (compatibilidad); `fotos` trae todas las de la falla (sin tope). Los registros viejos solo tienen `foto`. */
+export interface PuntoRevisado { categoria: string; item: string; estado: string; observacion: string; foto: string; fotos?: string[] }
+
+/** Todas las fotos o documentos de un punto, en orden */
+export const fotosDe = (p: PuntoRevisado): string[] => (p.fotos?.length ? p.fotos : p.foto ? [p.foto] : []);
 
 export interface Inspeccion {
   id: string;
@@ -54,10 +58,15 @@ function puntos(json: unknown): PuntoRevisado[] {
   try {
     const d = typeof json === 'string' ? JSON.parse(json || '[]') : json;
     if (!Array.isArray(d)) return [];
-    return d.map(p => ({
-      categoria: txt(p.categoria) || 'General', item: txt(p.item), estado: txt(p.estado) || 'SIN DATOS',
-      observacion: txt(p.observacion), foto: esFotoReal(txt(p.foto)) ? txt(p.foto) : '',
-    }));
+    return d.map(p => {
+      const lista: string[] = Array.isArray(p.fotos) ? p.fotos.map(txt) : [];
+      if (txt(p.foto) && !lista.includes(txt(p.foto))) lista.unshift(txt(p.foto));
+      const fotos = lista.filter(esFotoReal);
+      return {
+        categoria: txt(p.categoria) || 'General', item: txt(p.item), estado: txt(p.estado) || 'SIN DATOS',
+        observacion: txt(p.observacion), foto: fotos[0] ?? '', fotos,
+      };
+    });
   } catch { return []; }
 }
 

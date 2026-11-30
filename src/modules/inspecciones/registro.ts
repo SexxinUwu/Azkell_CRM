@@ -6,7 +6,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../core/api/client';
 import { ESQUEMA_POR_DEFECTO } from './esquemaPorDefecto';
-import type { Inspeccion, PuntoRevisado } from './api';
+import { fotosDe, type Inspeccion, type PuntoRevisado } from './api';
 
 // nivel: nivel de combustible (medidor). Solo aplica a unidades motoras; se guarda igual que un porcentaje
 export type TipoPunto = 'okfalla' | 'percent' | 'nivel' | 'text';
@@ -18,11 +18,23 @@ export interface Respuesta {
   observacion: string;
   porcentaje: string;
   texto: string;
-  /** Foto reducida (data URL) aún no subida */
+  /** Evidencia del medidor de combustible: foto reducida (data URL) o URL ya guardada */
   foto: string;
+  /** Fotos de la falla, todas las que se quieran: data URL (aún sin subir) o URL de S3 (ya guardada) */
+  fotos: string[];
 }
 
-export const respuestaVacia = (): Respuesta => ({ estado: '', observacion: '', porcentaje: '', texto: '', foto: '' });
+export const respuestaVacia = (): Respuesta => ({ estado: '', observacion: '', porcentaje: '', texto: '', foto: '', fotos: [] });
+
+/** Corre `fn` sobre cada elemento con hasta `n` a la vez (las fotos se procesan y suben en paralelo) */
+export async function enParalelo<T, R>(items: T[], n: number, fn: (x: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let sig = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (sig < items.length) { const i = sig++; out[i] = await fn(items[i], i); }
+  }));
+  return out;
+}
 
 /** Toda plantilla de inspección tiene el medidor de combustible: si no lo trae, el sistema lo agrega (en MOTOR, o en un sistema nuevo).
  *  Se aplica al leer la plantilla, sin cambiar la base; al guardar la plantilla, el ítem queda guardado. */
@@ -59,8 +71,8 @@ export function useEsquema() {
   });
 }
 
-/** Reduce una foto a 1600 px (JPEG) para subirla rápido desde el celular */
-export async function reducirFoto(archivo: File, maximo = 1600): Promise<string> {
+/** Reduce una foto a 1400 px (JPEG) para subirla rápido desde el celular */
+export async function reducirFoto(archivo: File, maximo = 1400): Promise<string> {
   const url = URL.createObjectURL(archivo);
   try {
     const img = await new Promise<HTMLImageElement>((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => mal(new Error('No se pudo abrir la foto.')); i.src = url; });
@@ -69,7 +81,7 @@ export async function reducirFoto(archivo: File, maximo = 1600): Promise<string>
     c.width = Math.round(img.naturalWidth * escala);
     c.height = Math.round(img.naturalHeight * escala);
     c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.8);
+    return c.toDataURL('image/jpeg', 0.78);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -107,11 +119,35 @@ async function subirFoto(dataUrl: string, idTemporal: string): Promise<string> {
 
 export interface Cabecera { placa: string; fecha: string; km: string; cliente: string; tecnico: string; dias: string }
 
-/** Arma los puntos en el formato de detalles_json de la versión actual */
+/** Fotos que un punto lleva al guardarse: las de la falla, o la evidencia del medidor de combustible */
+function fotosDelPunto(it: { tipo: string }, r: Respuesta, motora: boolean): string[] {
+  if (it.tipo === 'okfalla') return r.estado === 'FALLA' ? r.fotos : [];
+  if (it.tipo === 'nivel' && motora && r.foto) return [r.foto];
+  return [];
+}
+
+/**
+ * Arma los puntos en el formato de detalles_json de la versión actual.
+ * Todas las fotos nuevas se suben juntas (varias a la vez, directo a S3); las ya guardadas (URL) se conservan tal cual.
+ */
 export async function armarDetalles(esquema: Seccion[], respuestas: Record<string, Respuesta>, alSubir?: (hechas: number, total: number) => void, motora = true) {
   const idTemporal = 'Insp_' + Date.now();
-  const conFoto = Object.values(respuestas).filter(r => (r.estado === 'FALLA' || r.porcentaje !== '') && r.foto && !r.foto.startsWith('http')).length;
-  let subidas = 0;
+
+  // 1) Todas las fotos nuevas de toda la inspección, sin repetir
+  const pendientes: string[] = [];
+  esquema.forEach((sec, s) => sec.items.forEach((it, i) => {
+    if (it.tipo === 'nivel' && !motora) return;
+    fotosDelPunto(it, respuestas[claveRespuesta(s, i)] ?? respuestaVacia(), motora)
+      .forEach(f => { if (f && !f.startsWith('http') && !pendientes.includes(f)) pendientes.push(f); });
+  }));
+
+  // 2) Se suben en paralelo (5 a la vez); si una falla, queda en base64 como antes
+  let hechas = 0;
+  alSubir?.(0, pendientes.length);
+  const subidas = new Map<string, string>();
+  await enParalelo(pendientes, 5, async f => { subidas.set(f, await subirFoto(f, idTemporal)); alSubir?.(++hechas, pendientes.length); });
+
+  // 3) Los puntos, con la lista completa de fotos
   const detalles: PuntoRevisado[] = [];
   for (let s = 0; s < esquema.length; s++) {
     for (let i = 0; i < esquema[s].items.length; i++) {
@@ -119,27 +155,17 @@ export async function armarDetalles(esquema: Seccion[], respuestas: Record<strin
       // El medidor de combustible no aplica a remolques ni carretas: ese punto no se guarda
       if (it.tipo === 'nivel' && !motora) continue;
       const r = respuestas[claveRespuesta(s, i)] ?? respuestaVacia();
-      let estado = 'SIN DATOS', observacion = '', foto = '';
+      let estado = 'SIN DATOS', observacion = '';
       if (it.tipo === 'okfalla') {
         if (r.estado === 'OK') estado = 'OK';
-        if (r.estado === 'FALLA') {
-          estado = 'FALLA';
-          observacion = r.observacion.trim();
-          // Una foto ya guardada (URL de S3) se conserva tal cual; solo las nuevas (data URL) se suben
-          if (r.foto.startsWith('http')) foto = r.foto;
-          else if (r.foto) { foto = await subirFoto(r.foto, idTemporal); alSubir?.(++subidas, conFoto); }
-        }
+        if (r.estado === 'FALLA') { estado = 'FALLA'; observacion = r.observacion.trim(); }
       } else if (it.tipo === 'percent' || it.tipo === 'nivel') {
         if (r.porcentaje !== '') estado = `${r.porcentaje}%`;
-        // El nivel de combustible puede llevar su evidencia (foto o documento)
-        if (it.tipo === 'nivel' && r.foto) {
-          if (r.foto.startsWith('http')) foto = r.foto;
-          else { foto = await subirFoto(r.foto, idTemporal); alSubir?.(++subidas, conFoto); }
-        }
       } else if (it.tipo === 'text') {
         if (r.texto.trim()) { estado = 'REGISTRADO'; observacion = r.texto.trim(); }
       }
-      detalles.push({ categoria: esquema[s].titulo, item: it.label, estado, observacion, foto });
+      const fotos = fotosDelPunto(it, r, motora).map(f => (f.startsWith('http') ? f : (subidas.get(f) ?? f)));
+      detalles.push({ categoria: esquema[s].titulo, item: it.label, estado, observacion, foto: fotos[0] ?? '', fotos });
     }
   }
   return detalles;
@@ -168,11 +194,17 @@ const BORRADOR = 'azkell.inspeccion.borrador';
 export interface Borrador { cabecera: Cabecera; respuestas: Record<string, Respuesta>; paso: number; guardado: number }
 
 export function leerBorrador(): Borrador | null {
-  try { const b = JSON.parse(localStorage.getItem(BORRADOR) || 'null'); return b && b.cabecera ? b : null; } catch { return null; }
+  try {
+    const b = JSON.parse(localStorage.getItem(BORRADOR) || 'null');
+    if (!b || !b.cabecera) return null;
+    // Borradores de antes no traen la lista de fotos
+    for (const k of Object.keys(b.respuestas ?? {})) if (!Array.isArray(b.respuestas[k].fotos)) b.respuestas[k].fotos = [];
+    return b;
+  } catch { return null; }
 }
 export function guardarBorrador(b: Omit<Borrador, 'guardado'>) {
   try {
-    const sinFotos = Object.fromEntries(Object.entries(b.respuestas).map(([k, r]) => [k, { ...r, foto: '' }]));
+    const sinFotos = Object.fromEntries(Object.entries(b.respuestas).map(([k, r]) => [k, { ...r, foto: '', fotos: [] }]));
     localStorage.setItem(BORRADOR, JSON.stringify({ ...b, respuestas: sinFotos, guardado: Date.now() }));
   } catch { /* sin espacio: se sigue sin borrador */ }
 }
@@ -199,10 +231,11 @@ export function respuestasDesde(i: Inspeccion, esquema: Seccion[]): Record<strin
     const r = respuestaVacia();
     if (it.tipo === 'okfalla') {
       if (p.estado === 'OK') r.estado = 'OK';
-      if (p.estado === 'FALLA') { r.estado = 'FALLA'; r.observacion = p.observacion ?? ''; r.foto = p.foto ?? ''; }
+      if (p.estado === 'FALLA') { r.estado = 'FALLA'; r.observacion = p.observacion ?? ''; r.fotos = fotosDe(p); }
     } else if (it.tipo === 'percent' || it.tipo === 'nivel') {
       const m = /^(\d+)%$/.exec(p.estado ?? '');
       if (m) r.porcentaje = m[1];
+      if (it.tipo === 'nivel') r.foto = p.foto ?? '';
     } else if (p.estado === 'REGISTRADO') {
       r.texto = p.observacion ?? '';
     }
