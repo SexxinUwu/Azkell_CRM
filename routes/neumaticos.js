@@ -344,26 +344,22 @@ module.exports = function (db, broadcast, logAudit) {
                 }
             }
 
-            // Generar ID Correlativo Limpio (Ej: NEU-2026-0001)
+            // ID correlativo (Ej: NEU-2026-0890): el mayor número ya usado ese año + 1. Solo cuentan los NEU-AAAA-#### (las inspecciones
+            // importadas del Excel traen números propios y no deben alterar la secuencia). Nunca se inventa un número al azar.
             const anioActual = new Date(fecha_inspeccion || Date.now()).getFullYear() || 2026;
             let id_inspeccion = '';
-            try {
-                const [countRows] = await tdb.query(
-                    "SELECT COUNT(*) as total FROM neumaticos_inspecciones WHERE id_inspeccion LIKE ? OR fecha_inspeccion LIKE ?", 
-                    [`NEU-${anioActual}-%`, `${anioActual}%`]
+            {
+                const [[ult]] = await tdb.query(
+                    "SELECT COALESCE(MAX(CAST(SUBSTRING(id_inspeccion, 10) AS UNSIGNED)), 0) AS n FROM neumaticos_inspecciones WHERE id_inspeccion REGEXP ?",
+                    [`^NEU-${anioActual}-[0-9]{4}$`]
                 );
-                const nextNum = (countRows[0]?.total || 0) + 1;
-                id_inspeccion = `NEU-${anioActual}-${String(nextNum).padStart(4, '0')}`;
-                
-                // Verificar colisión por si acaso
-                const [exists] = await tdb.query("SELECT id_inspeccion FROM neumaticos_inspecciones WHERE id_inspeccion = ?", [id_inspeccion]);
-                if (exists.length > 0) {
-                    const randExtra = Math.floor(1000 + Math.random() * 9000);
-                    id_inspeccion = `NEU-${anioActual}-${String(nextNum + randExtra).padStart(4, '0')}`;
-                }
-            } catch (errCorr) {
-                const rand = Math.floor(1000 + Math.random() * 9000);
-                id_inspeccion = `NEU-${anioActual}-${rand}`;
+                let n = (ult && ult.n) || 0;
+                do {
+                    n += 1;
+                    id_inspeccion = `NEU-${anioActual}-${String(n).padStart(4, '0')}`;
+                    const [ocupado] = await tdb.query("SELECT 1 FROM neumaticos_inspecciones WHERE id_inspeccion = ? LIMIT 1", [id_inspeccion]);
+                    if (!ocupado.length) break;
+                } while (n < 99999);
             }
 
             // Calcular fecha próxima
