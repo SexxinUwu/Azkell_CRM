@@ -249,12 +249,26 @@ router.get('/v1/operaciones/guias', validarApiKey('guias:read'), (req, res) => {
 gestion.get('/sistema/api-keys', (req, res) => {
     const targetDb = req.db || global.db;
     targetDb.query(
-        "SELECT id, nombre, api_key, cliente_empresa, scopes, limite_rpm, estado, ultimo_uso, peticiones_total, creado_por, created_at FROM api_keys ORDER BY id DESC",
+        // La llave completa no viaja en la lista: solo su comienzo; se pide aparte con el botón de ojo o al copiar
+        "SELECT id, nombre, CONCAT(LEFT(api_key, 8), REPEAT('•', 24)) AS api_key, cliente_empresa, scopes, limite_rpm, estado, ultimo_uso, peticiones_total, creado_por, created_at FROM api_keys ORDER BY id DESC",
         (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
             res.json(rows || []);
         }
     );
+});
+
+// Ver una API Key completa (el botón de ojo o Copiar); queda en la auditoría
+gestion.get('/sistema/api-keys/:id/clave', (req, res) => {
+    const targetDb = req.db || global.db;
+    const id = req.params.id;
+    targetDb.query("SELECT api_key, nombre FROM api_keys WHERE id = ? LIMIT 1", [id], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (!rows || !rows.length) return res.status(404).json({ error: 'La llave no existe.' });
+        auditar(targetDb, actorDe(req), { action: 'VIEW', entity: 'api-key', entityId: id, summary: `Vio la llave de API «${rows[0].nombre}»` });
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ ok: true, api_key: rows[0].api_key });
+    });
 });
 
 // Crear una nueva API Key
