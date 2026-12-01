@@ -19,11 +19,12 @@ const MAX_RONDAS_CONSULTA = 3;
 // Antes de enviar el chat a Gemini se ocultan DNI, teléfonos y correos que el usuario escriba por error.
 // Gemini recibe el prompt fijo (KNOWLEDGE) y, solo si la persona tiene permiso, las filas que
 // devuelven las herramientas de consulta (ya agregadas y limitadas).
-function ocultarDatosPersonales(texto) {
-  return String(texto ?? '')
+function ocultarDatosPersonales(texto, permitirDni = false) {
+  const t = String(texto ?? '')
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[correo]')
-    .replace(/(?:\+?51[\s-]?)?\b9\d{2}[\s-]?\d{3}[\s-]?\d{3}\b/g, '[teléfono]')
-    .replace(/\b\d{8}\b/g, '[DNI]');
+    .replace(/(?:\+?51[\s-]?)?\b9\d{2}[\s-]?\d{3}[\s-]?\d{3}\b/g, '[teléfono]');
+  // Quien puede ver el personal o los conductores necesita buscar por DNI (consulta buscar_personal)
+  return permitirDni ? t : t.replace(/\b\d{8}\b/g, '[DNI]');
 }
 
 function systemPrompt(allowed, consultas) {
@@ -255,12 +256,13 @@ async function ask(userId, user, history, message, db, traza) {
   }
 
   traza.consultasDia = consume(userId);
-  traza.mensajeEnviado = ocultarDatosPersonales(message);
+  const permitirDni = tienePermiso(user, ['rrhh_personal.ver', 'cond.ver']);
+  traza.mensajeEnviado = ocultarDatosPersonales(message, permitirDni);
   traza.historialN = Math.min(history.length, 6);
   // Solo los últimos 6 mensajes del historial: menos texto enviado, menos datos expuestos
   const contents = [...history.slice(-6), { role: 'user', text: message }].map(t => ({
     role: t.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: ocultarDatosPersonales(t.text) }],
+    parts: [{ text: ocultarDatosPersonales(t.text, permitirDni) }],
   }));
 
   const consultas = declaracionesDisponibles(user);
