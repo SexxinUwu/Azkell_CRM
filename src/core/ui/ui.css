@@ -448,6 +448,14 @@ button.row:active { background: var(--fill); }
   flex-direction: column;
   gap: var(--s-5);
 }
+/* Sin pie, el cuerpo llega al borde redondeado de la hoja: toma esas mismas esquinas para que lo que se desplaza
+   se recorte en la curva (y no se vea por fuera de la hoja), y lo último se desvanece antes del borde */
+.sheet__body:last-child {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--s-5)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--s-5)), transparent);
+}
 /* El cuerpo hace scroll; su contenido (incluido el de un <form> con display: contents) no se aplasta */
 .sheet__body > *,
 .sheet__body > form > * { flex-shrink: 0; }
