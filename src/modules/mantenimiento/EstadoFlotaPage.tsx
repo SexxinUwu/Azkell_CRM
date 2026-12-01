@@ -17,10 +17,11 @@ type EstadoPrev = 'vencido' | 'por_vencer' | 'al_dia' | 'sin_datos';
 interface Mp { tipo_mp: string; estado: 'vencido' | 'por_vencer'; faltan: number; unidad: string }
 interface Pendiente { backlog_id: string; tema: string; tarea: string; estado: string }
 interface Insp { dias: number | null; estado: 'sin_registro' | 'vencida' | 'por_vencer' | 'vigente'; texto: string }
-interface Fila { n: number; placa: string; empresa: string; tipo: string; estado_preventivo: EstadoPrev; mps: Mp[]; backlog: Pendiente[]; insp_mecanica: Insp; insp_neumatica: Insp }
+interface Fila { n: number; placa: string; empresa: string; tipo: string; estado_preventivo: EstadoPrev; mps: Mp[]; backlog: Pendiente[]; insp_mecanica?: Insp; insp_neumatica?: Insp }
 
 /** Inspección con su plazo: rojo si venció, ámbar si vence en 7 días o menos, gris si no hay registro */
-function CeldaInsp({ i }: { i: Insp }) {
+function CeldaInsp({ i }: { i?: Insp }) {
+  if (!i) return <Celda><span className="ef-vacio">Sin registro</span></Celda>;
   const clase = i.estado === 'vencida' ? 'ef-vencido' : i.estado === 'por_vencer' ? 'ef-porvencer' : i.estado === 'sin_registro' ? 'ef-vacio' : '';
   return <Celda><span className={clase}>{i.texto}</span></Celda>;
 }
@@ -93,7 +94,7 @@ export function EstadoFlotaPage() {
   async function exportar() {
     await exportarExcel('Estado-de-flota', 'Estado de flota',
       ['#', 'Placa', 'Empresa', 'Tipo de unidad', 'Estado preventivo', 'Inspección mecánica', 'Inspección neumática', 'Mantenimiento preventivo', 'Backlog'],
-      filas.map(f => [f.n, f.placa, f.empresa, f.tipo, ESTADO_TEXTO[f.estado_preventivo], f.insp_mecanica.texto, f.insp_neumatica.texto,
+      filas.map(f => [f.n, f.placa, f.empresa, f.tipo, ESTADO_TEXTO[f.estado_preventivo], f.insp_mecanica?.texto ?? 'Sin registro', f.insp_neumatica?.texto ?? 'Sin registro',
         f.mps.map((m, i) => `${i + 1}. ${textoMp(m)}`).join('\n') || (f.estado_preventivo === 'al_dia' ? 'Al día' : ''),
         f.backlog.map((b, i) => `${i + 1}. ${textoPend(b)}`).join('\n')]));
   }
