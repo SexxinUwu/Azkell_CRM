@@ -7,6 +7,7 @@ import { endWelcome, useWelcome, type WelcomeState } from './welcome';
 import { LiteSplash } from './LiteSplash';
 import { escalaCubre, fxLigero } from '../../core/lib/rendimiento';
 import './welcome.css';
+import { EscenaCarretera } from './EscenaCarretera';
 
 const REVEAL_AT = 1250;    // ms: el ícono se abre sobre la pantalla principal
 const REVEAL_MS = 450;
@@ -25,32 +26,41 @@ export function WelcomeTransition() {
   const reduce = useReducedMotion();
   if (!welcome) return null;
   return createPortal(
-    reduce ? <WelcomeReducida key={welcome.id} name={welcome.name} /> : <WelcomeOverlay key={welcome.id} {...welcome} />,
+    reduce ? <WelcomeReducida key={welcome.id} name={welcome.name} estado={welcome.estado} /> : <WelcomeOverlay key={welcome.id} {...welcome} />,
     document.body,
   );
 }
 
 // "Reducir movimiento": el ícono aparece y se desvanece, sin desplazamientos
-function WelcomeReducida({ name }: { name: string }) {
+function WelcomeReducida({ name, estado }: { name: string; estado: WelcomeState['estado'] }) {
   const [saliendo, setSaliendo] = useState(false);
+  const [minimo, setMinimo] = useState(false);
+  useEffect(() => { const a = setTimeout(() => setMinimo(true), 700); return () => clearTimeout(a); }, []);
   useEffect(() => {
+    if (estado === 'cancelado') { endWelcome(); return; }
+    if (estado !== 'listo' || !minimo) return;
     haptic('success');
-    const a = setTimeout(() => setSaliendo(true), 700);
-    const b = setTimeout(endWelcome, 960);
-    return () => { clearTimeout(a); clearTimeout(b); };
-  }, []);
-  return <LiteSplash saludo={`Hola, ${name}`} etiqueta={`Bienvenido, ${name}`} saliendo={saliendo} onTap={endWelcome} />;
+    setSaliendo(true);
+    const b = setTimeout(endWelcome, 260);
+    return () => clearTimeout(b);
+  }, [estado, minimo]);
+  return <LiteSplash saludo={name ? `Hola, ${name}` : 'Hola'} etiqueta={name ? `Bienvenido, ${name}` : 'Bienvenido'} saliendo={saliendo} onTap={() => { if (estado === 'listo') endWelcome(); }} />;
 }
 
 interface Inicio { x: number; y: number; sx: number; sy: number }
 
-function WelcomeOverlay({ from, name }: WelcomeState) {
+function WelcomeOverlay({ from, name, estado }: WelcomeState) {
   const medida = useRef<HTMLDivElement>(null);
   const [inicio, setInicio] = useState<Inicio | null>(null);
   const K = useMemo(() => escalaCubre(), []);
   useEffect(() => { fxLigero(true); return () => fxLigero(false); }, []);
   const [revealing, setRevealing] = useState(false);
+  const [aTiempo, setATiempo] = useState(false);
   const ended = useRef(false);
+  // Si el nombre llega con la respuesta del servidor, el saludo aparece sin esperar otra vez
+  const conNombre = useRef(!!name);
+  const listo = estado === 'listo';
+  const cancelado = estado === 'cancelado';
 
   // Dónde queda el ícono (centro de la pantalla) frente a dónde estaba la tarjeta del login
   useLayoutEffect(() => {
@@ -66,8 +76,9 @@ function WelcomeOverlay({ from, name }: WelcomeState) {
     });
   }, [from]);
 
+  // Se abre sobre la app solo cuando la animación llegó a su punto y el servidor confirmó
   function reveal() {
-    if (ended.current) return;
+    if (ended.current || !listo) return;
     ended.current = true;
     setRevealing(true);
     setTimeout(endWelcome, REVEAL_MS + 20);
@@ -75,13 +86,33 @@ function WelcomeOverlay({ from, name }: WelcomeState) {
 
   useEffect(() => {
     if (!inicio) return;
-    const listo = setTimeout(() => haptic('success'), 980);
-    const open = setTimeout(reveal, REVEAL_AT);
-    return () => { clearTimeout(listo); clearTimeout(open); };
+    const t = setTimeout(() => setATiempo(true), REVEAL_AT);
+    return () => clearTimeout(t);
   }, [inicio]);
 
+  useEffect(() => { if (listo) haptic('success'); }, [listo]);
+  useEffect(() => { if (aTiempo && listo) reveal(); }, [aTiempo, listo]);
+
+  // El servidor rechazó el ingreso: la bienvenida se desvanece y queda el login con su error
+  useEffect(() => {
+    if (!cancelado) return;
+    ended.current = true;
+    const t = setTimeout(endWelcome, 220);
+    return () => clearTimeout(t);
+  }, [cancelado]);
+
   return (
-    <div className="welcome welcome--c" onPointerDown={reveal} role="status" aria-live="polite" aria-label={`Bienvenido, ${name}`}>
+    <motion.div
+      className="welcome welcome--c"
+      onPointerDown={reveal}
+      role="status"
+      aria-live="polite"
+      aria-label={name ? `Bienvenido, ${name}` : 'Iniciando sesión'}
+      initial={{ opacity: 1 }}
+      animate={{ opacity: cancelado ? 0 : 1 }}
+      transition={{ duration: 0.2, ease: 'easeOut' }}
+      style={cancelado ? { pointerEvents: 'none' } : undefined}
+    >
       {/* Mismo fondo que el login: el cambio de pantalla no se nota */}
       <motion.div
         className="welcome__backdrop login-backdrop"
@@ -89,8 +120,7 @@ function WelcomeOverlay({ from, name }: WelcomeState) {
         animate={{ opacity: revealing ? 0 : 1 }}
         transition={{ duration: 0.42, ease: 'easeIn' }}
       >
-        <span className="login__glow login__glow--a" />
-        <span className="login__glow login__glow--b" />
+        <EscenaCarretera camion="sale" />
       </motion.div>
 
       {/* Se mide una vez (invisible) para saber dónde queda el ícono */}
@@ -135,11 +165,11 @@ function WelcomeOverlay({ from, name }: WelcomeState) {
       <motion.p
         className="welcome__hello"
         initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: revealing ? 0 : 1, y: 0 }}
-        transition={revealing ? { duration: 0.15 } : { delay: 0.95, duration: 0.35, ease }}
+        animate={{ opacity: revealing || !name ? 0 : 1, y: 0 }}
+        transition={revealing ? { duration: 0.15 } : { delay: conNombre.current ? 0.95 : 0, duration: 0.35, ease }}
       >
         Hola, {name}
       </motion.p>
-    </div>
+    </motion.div>
   );
 }

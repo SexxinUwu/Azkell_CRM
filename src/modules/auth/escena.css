@@ -1,0 +1,375 @@
+/* Escena del inicio de sesión (EscenaCarretera.tsx): carretera de la costa con los Andes detrás.
+   Los colores de cada momento del día viven en variables; el dibujo es el mismo. */
+
+.escena {
+  --pista: clamp(104px, 17vh, 170px);
+  --suelo: clamp(34px, 7vh, 70px);
+  /* Fija a la pantalla: si la tarjeta hace scroll (pantallas bajas), la carretera sigue abajo */
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  --ruido: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ─── Momentos del día ─── */
+.escena--amanecer {
+  --cielo: linear-gradient(180deg, #1f2c52 0%, #5b4f7d 32%, #c98a9a 58%, #ffbf86 80%, #ffd9a6 100%);
+  --astro: #ffe2b0; --astro-halo: rgba(255, 190, 120, 0.55);
+  --nube: #f3b7a6; --nube-op: 0.55;
+  --monte-lejos: #8e86a6; --monte-medio: #6c6585; --monte-cerca: #a97f70; --nieve: #f1dce0;
+  --suelo-color: #b98b6c; --asfalto: #39383d; --estrellas: 0.35;
+  --bruma: #f2c6b4; --horizonte: rgba(255, 186, 132, 0.6); --vineta: 0.22; --ojo: rgba(255, 236, 190, 0.7);
+  --filtro-camion: brightness(0.9) sepia(0.18) saturate(1.1) hue-rotate(-6deg);
+}
+.escena--dia {
+  --cielo: linear-gradient(180deg, #2f7fcf 0%, #5aa2e2 35%, #9fcbef 65%, #d9ebf5 88%, #eef3f2 100%);
+  --astro: #fffbea; --astro-halo: rgba(255, 246, 210, 0.7);
+  --nube: #ffffff; --nube-op: 0.85;
+  --monte-lejos: #9fb4c8; --monte-medio: #8d9a92; --monte-cerca: #cfa676; --nieve: #ffffff;
+  --suelo-color: #d9b383; --asfalto: #48484d; --estrellas: 0;
+  --bruma: #dde8ef; --horizonte: rgba(255, 255, 255, 0.4); --vineta: 0.14; --ojo: rgba(255, 255, 255, 0.45);
+  --filtro-camion: none;
+}
+.escena--atardecer {
+  --cielo: linear-gradient(180deg, #2a2150 0%, #6b3c6e 30%, #d0625a 58%, #f59a4f 80%, #ffcf7a 100%);
+  --astro: #ffd88a; --astro-halo: rgba(255, 150, 70, 0.65);
+  --nube: #ff9f7a; --nube-op: 0.6;
+  --monte-lejos: #7b5674; --monte-medio: #573c57; --monte-cerca: #9c5f47; --nieve: #ffc7a8;
+  --suelo-color: #b06d48; --asfalto: #3a3136; --estrellas: 0;
+  --bruma: #f09a72; --horizonte: rgba(255, 140, 70, 0.6); --vineta: 0.24; --ojo: rgba(255, 220, 170, 0.6);
+  --filtro-camion: brightness(0.86) sepia(0.32) saturate(1.2) hue-rotate(-10deg);
+}
+.escena--noche {
+  --cielo: linear-gradient(180deg, #03050c 0%, #0a1228 40%, #15213f 75%, #243354 100%);
+  --astro: #f3efe2; --astro-halo: rgba(200, 215, 255, 0.28);
+  --nube: #3a4766; --nube-op: 0.45;
+  --monte-lejos: #1b2440; --monte-medio: #131a2f; --monte-cerca: #1a1a24; --nieve: #7f8aa8;
+  --suelo-color: #1d1c24; --asfalto: #17171b; --estrellas: 1;
+  --bruma: #24314f; --horizonte: rgba(70, 95, 160, 0.3); --vineta: 0.4; --ojo: #ffe3a1;
+  --filtro-camion: brightness(0.5) saturate(0.7) hue-rotate(12deg);
+}
+
+/* ─── Cielo, estrellas y astro ─── */
+.escena__cielo { position: absolute; inset: 0; background: var(--cielo); }
+/* Resplandor del horizonte detrás de los cerros: el aire se ve más claro cerca del suelo */
+.escena__horizonte {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: calc(var(--pista) + var(--suelo));
+  height: 42vh;
+  background: radial-gradient(ellipse 60% 100% at 50% 100%, var(--horizonte), transparent 72%);
+}
+.escena__estrellas { position: absolute; inset: 0 0 30% 0; width: 100%; height: 70%; opacity: var(--estrellas); }
+.escena__estrellas circle { fill: #fff; animation: escena-brillo 5s ease-in-out infinite; }
+@keyframes escena-brillo { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.35; } }
+
+.escena__astro {
+  position: absolute;
+  width: clamp(46px, 7vmin, 90px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #fff 0%, var(--astro) 55%, var(--astro) 100%);
+  box-shadow: 0 0 40px 12px var(--astro-halo), 0 0 160px 60px var(--astro-halo);
+}
+/* Luna con mares (manchas suaves) y sin el brillo blanco del sol */
+.escena__astro--luna {
+  background:
+    radial-gradient(circle at 34% 38%, rgba(120, 120, 135, 0.35) 0 12%, transparent 13%),
+    radial-gradient(circle at 62% 58%, rgba(120, 120, 135, 0.28) 0 16%, transparent 17%),
+    radial-gradient(circle at 56% 30%, rgba(120, 120, 135, 0.22) 0 7%, transparent 8%),
+    radial-gradient(circle at 40% 40%, #fbf9f2, var(--astro) 70%, #cfcabb);
+}
+
+.escena__nubes { position: absolute; inset: 4% -20% auto -20%; height: 34%; opacity: var(--nube-op); filter: blur(6px); }
+.escena__nubes svg { width: 100%; height: 100%; }
+.escena__nube-base { fill: #000; opacity: 0.12; }
+.escena__nube-luz { fill: #fff; opacity: 0.55; }
+.escena__nube { fill: var(--nube); animation: escena-nubes 140s ease-in-out infinite alternate; animation-delay: var(--desfase, 0ms); }
+.escena__nube:nth-child(2) { animation-duration: 190s; }
+.escena__nube:nth-child(3) { animation-duration: 160s; animation-direction: alternate-reverse; }
+@keyframes escena-nubes { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+
+/* ─── Cordilleras (cada capa más nítida y oscura que la de atrás: perspectiva aérea) ─── */
+.escena__montes {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--pista) + var(--suelo) - 2px);
+  width: 100%;
+  height: 46vh;
+}
+.escena__monte--remota { fill: color-mix(in srgb, var(--monte-lejos) 62%, var(--bruma)); }
+.escena__monte--lejos { fill: var(--monte-lejos); }
+.escena__monte--medio { fill: var(--monte-medio); }
+.escena__nieve { fill: var(--nieve); opacity: 0.85; }
+.escena__pueblo circle { fill: #ffcf7a; filter: drop-shadow(0 0 3px #ffb347); }
+
+/* ─── Desierto con postes de luz ─── */
+.escena__suelo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--pista);
+  height: var(--suelo);
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--suelo-color), color-mix(in srgb, var(--suelo-color) 78%, #000));
+}
+.escena__suelo::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(100% + 200px);
+  background: var(--ruido);
+  background-size: 200px;
+  mix-blend-mode: soft-light;
+  animation: escena-paso-200 1.4s linear infinite;
+}
+.escena__postes {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(100% + 320px);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 60' preserveAspectRatio='none'%3E%3Cg fill='rgba(0,0,0,.42)'%3E%3Crect x='160' y='6' width='3' height='54'/%3E%3Crect x='148' y='10' width='27' height='2.5'/%3E%3C/g%3E%3Cpath d='M0 12 Q80 30 161 12 Q240 30 320 12' fill='none' stroke='rgba(0,0,0,.3)' stroke-width='1'/%3E%3C/svg%3E") repeat-x;
+  background-size: 320px 100%;
+  animation: escena-paso-320 2.8s linear infinite;
+}
+
+/* Arbustos y piedras del desierto: pasan a la misma velocidad que la arena */
+.escena__arbustos {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(100% + 300px);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 50' preserveAspectRatio='none'%3E%3Cg fill='rgba(55,40,25,.38)'%3E%3Cellipse cx='30' cy='40' rx='9' ry='3.5'/%3E%3Cellipse cx='36' cy='38' rx='5' ry='3'/%3E%3Cellipse cx='118' cy='22' rx='4' ry='1.6'/%3E%3Cellipse cx='176' cy='44' rx='12' ry='4'/%3E%3Cellipse cx='184' cy='41' rx='6' ry='3.2'/%3E%3Cellipse cx='248' cy='30' rx='5' ry='2'/%3E%3Ccircle cx='80' cy='46' r='1.4'/%3E%3Ccircle cx='214' cy='36' r='1.2'/%3E%3Ccircle cx='275' cy='45' r='1.6'/%3E%3C/g%3E%3C/svg%3E") repeat-x;
+  background-size: 300px 100%;
+  animation: escena-paso-300 2.1s linear infinite;
+}
+
+/* Lomas cercanas: el color sale de la variable del momento del día; la forma, de una máscara que se repite */
+.escena__lomas {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--pista) + var(--suelo) - 2px);
+  width: calc(100% + 800px);
+  height: 9vh;
+  background: var(--monte-cerca);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 100' preserveAspectRatio='none'%3E%3Cpath d='M0 55 Q100 15 200 40 T400 35 Q500 10 600 38 T800 55 V100 H0Z'/%3E%3C/svg%3E") repeat-x 0 0 / 800px 100%;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 100' preserveAspectRatio='none'%3E%3Cpath d='M0 55 Q100 15 200 40 T400 35 Q500 10 600 38 T800 55 V100 H0Z'/%3E%3C/svg%3E") repeat-x 0 0 / 800px 100%;
+  animation: escena-paso-800 40s linear infinite;
+}
+
+/* ─── Pista: asfalto con grano, berma blanca y línea central ─── */
+.escena__pista {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--pista);
+  overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--asfalto) 85%, #fff) 0, var(--asfalto) 14%, color-mix(in srgb, var(--asfalto) 80%, #000) 100%);
+  box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.25);
+}
+.escena__pista::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(100% + 160px);
+  background: var(--ruido);
+  background-size: 160px;
+  mix-blend-mode: overlay;
+  animation: escena-paso-160 0.58s linear infinite;
+}
+.escena__huellas {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg,
+    transparent 24%, rgba(0, 0, 0, 0.13) 30%, rgba(0, 0, 0, 0.13) 40%, transparent 46%,
+    transparent 68%, rgba(0, 0, 0, 0.15) 74%, rgba(0, 0, 0, 0.15) 84%, transparent 90%);
+}
+.escena__borde { position: absolute; left: 0; right: 0; bottom: 7%; height: 2px; background: rgba(240, 238, 230, 0.45); }
+/* Ojos de gato sobre la línea central: de noche brillan con los faros */
+.escena__ojos {
+  position: absolute;
+  left: 0;
+  top: calc(58% - 1px);
+  width: calc(100% + 192px);
+  height: 6px;
+  background: radial-gradient(circle, var(--ojo) 0 1.6px, transparent 2.4px) 75px 50% / 192px 6px repeat-x;
+  animation: escena-paso-192 0.7s linear infinite;
+}
+.escena--noche .escena__ojos { filter: drop-shadow(0 0 3px #ffcf6a); }
+.escena__berma { position: absolute; left: 0; right: 0; top: 16%; height: 3px; background: rgba(240, 238, 230, 0.75); }
+.escena__linea {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 58%;
+  right: auto;
+  width: calc(100% + 96px);
+  height: 4px;
+  background: repeating-linear-gradient(90deg, rgba(245, 196, 74, 0.9) 0 54px, transparent 54px 96px);
+  animation: escena-paso-96 0.35s linear infinite;
+}
+
+/* El paisaje pasa hacia atrás (el camión va hacia la derecha). Solo transform: lo mueve la GPU sin repintar.
+   --desfase alinea todas las capas con el reloj: la bienvenida retoma justo donde iba el login. */
+.escena__linea, .escena__pista::before, .escena__suelo::before, .escena__postes, .escena__lomas, .escena__arbustos, .escena__ojos,
+.camion__rin, .camion__svg { will-change: transform; animation-delay: var(--desfase, 0ms); }
+@keyframes escena-paso-96 { to { transform: translateX(-96px); } }
+@keyframes escena-paso-160 { to { transform: translateX(-160px); } }
+@keyframes escena-paso-200 { to { transform: translateX(-200px); } }
+@keyframes escena-paso-320 { to { transform: translateX(-320px); } }
+@keyframes escena-paso-192 { to { transform: translateX(-192px); } }
+@keyframes escena-paso-300 { to { transform: translateX(-300px); } }
+@keyframes escena-paso-800 { to { transform: translateX(-800px); } }
+
+/* ─── Camión ─── */
+/* Colores de la marca en el remolque y la cabina: Azkell Fleet (azul y verde de su logo) en todas
+   las empresas, salvo Marsisa, que lleva los suyos (verde y naranja) */
+.camion--azkell {
+  --marca-1: #0f2f5c;
+  --marca-2: #1d4f8f;
+  --marca-3: #5fa83a;
+  --marca-banda-1: #6cb648;
+  --marca-banda-2: #3d7a22;
+  --marca-texto: #0f2f5c;
+}
+.camion--marsisa {
+  --marca-1: #2f6b2a;
+  --marca-2: #5f9d2f;
+  --marca-3: #f26b1d;
+  --marca-banda-1: #ff8a3d;
+  --marca-banda-2: #c9500c;
+  --marca-texto: #262626;
+}
+
+.camion {
+  position: absolute;
+  left: 4vw;
+  bottom: calc(var(--pista) * 0.42);
+  width: clamp(250px, 34vw, 520px);
+}
+.camion__svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* Luz del momento del día en la carrocería (quieta). Las ruedas giran: sin filtro, solo se atenúan de noche */
+.camion__cuerpo { filter: var(--filtro-camion); }
+.escena--noche .camion__ruedas { opacity: 0.6; }
+.escena--atardecer .camion__ruedas { opacity: 0.88; }
+/* Va en marcha: las ruedas giran a la velocidad de la pista y la suspensión se mece */
+.camion__rin { animation: camion-rueda 0.4s linear infinite; }
+@keyframes camion-rueda { to { transform: rotate(360deg); } }
+.camion__svg { animation: camion-vaiven 1.1s ease-in-out infinite; }
+@keyframes camion-vaiven {
+  0%, 100% { transform: translateY(0); }
+  22% { transform: translateY(-1.2px); }
+  48% { transform: translateY(0.4px); }
+  74% { transform: translateY(-0.6px); }
+}
+
+/* Mientras se verifica el ingreso el motor acelera: vibración corta y rápida */
+.camion--arranca .camion__svg { animation: camion-motor 0.09s linear infinite; }
+@keyframes camion-motor { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(0.6px, -0.8px); } }
+
+/* Luces: apagadas de día hasta que se escribe la contraseña */
+.camion__faro { fill: #d8d2bf; transition: fill 0.25s ease, filter 0.25s ease; }
+.camion__galibo { fill: #8a5a2a; transition: fill 0.25s ease, filter 0.25s ease; }
+.camion__stop { fill: #6b1d1d; transition: fill 0.25s ease, filter 0.25s ease; }
+.camion--luces .camion__faro { fill: #fff8de; filter: drop-shadow(0 0 4px #fff2b8); }
+.camion--luces .camion__galibo { fill: #ffa53a; filter: drop-shadow(0 0 3px #ff8a1a); }
+.camion--luces .camion__stop { fill: #ff3b30; filter: drop-shadow(0 0 4px #ff2a20); }
+.camion__haz {
+  position: absolute;
+  left: 96%;
+  top: 46%;
+  width: 70%;
+  height: 46%;
+  translate: 0 -30%;
+  background: radial-gradient(ellipse at 0% 50%, rgba(255, 244, 207, 0.55), rgba(255, 244, 207, 0) 70%);
+  clip-path: polygon(0 42%, 100% 0, 100% 100%, 0 58%);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  mix-blend-mode: screen;
+}
+.escena--noche .camion--luces .camion__haz,
+.escena--amanecer .camion--luces .camion__haz { opacity: 1; }
+.escena--dia .camion--luces .camion__haz,
+.escena--atardecer .camion--luces .camion__haz { opacity: 0.35; }
+
+/* Luz de los faros sobre el asfalto */
+.camion__charco {
+  position: absolute;
+  left: 92%;
+  bottom: -6%;
+  width: 70%;
+  height: 22%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 20% 50%, rgba(255, 238, 190, 0.32), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.escena--noche .camion--luces .camion__charco,
+.escena--amanecer .camion--luces .camion__charco { opacity: 1; }
+
+/* Polvo que levanta al arrancar */
+.camion__polvo {
+  position: absolute;
+  left: -6%;
+  bottom: 0;
+  width: 30%;
+  height: 40%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 70% 70%, color-mix(in srgb, var(--suelo-color) 70%, #fff) 0%, transparent 70%);
+  filter: blur(8px);
+  opacity: 0;
+  animation: camion-polvo 1.2s ease-out forwards;
+}
+@keyframes camion-polvo { 0% { opacity: 0; transform: scale(0.4); } 30% { opacity: 0.55; } 100% { opacity: 0; transform: scale(1.6) translateX(-30%); } }
+
+/* Viñeta suave: oscurece las esquinas y centra la mirada, como el lente de una cámara */
+.escena__luz {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 85% 75% at 50% 45%, transparent 55%, rgba(0, 0, 0, var(--vineta)) 100%);
+}
+
+/* Grano de película sobre toda la escena: le quita lo plano a las formas */
+.escena__grano {
+  position: absolute;
+  inset: 0;
+  background: var(--ruido);
+  background-size: 220px;
+  mix-blend-mode: overlay;
+  opacity: 0.22;
+}
+
+/* Computadora y tablet horizontal: el camión cabe a la izquierda de la tarjeta (centrada, ~25.5rem)
+   sin quedar debajo de ella */
+@media (orientation: landscape) and (min-height: 521px) {
+  .camion { width: clamp(240px, min(34vw, 46vw - 220px), 520px); }
+}
+/* Tablet vertical: pantalla alta, el camión crece para no quedar perdido en la pista */
+@media (orientation: portrait) and (min-width: 641px) {
+  .camion { width: min(56vw, 560px); }
+}
+/* Teléfono horizontal: poca altura, pista más baja y camión a la izquierda de la tarjeta */
+@media (orientation: landscape) and (max-height: 520px) {
+  .escena { --pista: 24vh; --suelo: 8vh; }
+  .escena__montes { height: 52vh; }
+  .camion { left: 2vw; width: 44vw; max-width: 420px; }
+}
+@media (max-width: 640px) {
+  .escena__lomas { height: 7vh; }
+  /* El camión entero a la vista, con un pequeño margen a cada lado */
+  .camion { left: 3vw; width: 90vw; max-width: 400px; }
+  /* En vertical la tarjeta tapa el centro del cielo: el sol o la luna van arriba a la derecha */
+  .escena__astro { left: 82% !important; top: calc(42px + env(safe-area-inset-top, 0px)) !important; width: 50px; }
+  .escena__montes { height: 38vh; }
+}
+
+.escena--fija *,
+.escena--fija *::before,
+.escena--fija *::after { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .escena *, .escena *::before, .escena *::after { animation: none !important; transition: none !important; }
+}

@@ -1,5 +1,6 @@
-/* Inicio de sesión — tarjeta Liquid Glass sobre un fondo cálido y quieto.
-   El fondo no se anima (sin movimiento constante a pantalla completa: skill apple-design §14). */
+/* Inicio de sesión — tarjeta Liquid Glass sobre la carretera según la hora (EscenaCarretera.tsx).
+   La escena solo tiene movimientos lentos (nubes, estrellas) y se detiene con "reducir movimiento".
+   Los brillos (.login__glow) siguen en la despedida y en la carga ligera. */
 
 /* Fondo compartido con la bienvenida (WelcomeTransition): el cambio de pantalla no se nota */
 .login-backdrop {
@@ -241,4 +242,67 @@
   font-size: 0.75rem;
   color: var(--label-3);
   letter-spacing: 0.02em;
+}
+
+/* ─── Carretera según la hora (EscenaCarretera.tsx) ─── */
+/* La tarjeta y el pie quedan sobre el cielo y los cerros; la pista y el camión, abajo */
+.login--carretera { padding-bottom: calc(clamp(104px, 17vh, 170px) + var(--s-4) + var(--safe-bottom)); }
+.login--carretera .login__card {
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.35) inset;
+}
+/* El pie va pintado sobre el asfalto, abajo al centro: nunca se cruza con el camión ni con la tarjeta */
+.login--carretera .login__footer {
+  position: fixed;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  bottom: calc(10px + var(--safe-bottom));
+  margin: 0;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.7);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.login--carretera .login__card { margin-bottom: auto; }
+@media (max-width: 640px) {
+  /* Arriba queda lugar para el sol; abajo, justo la altura del camión (90vw de ancho, proporción 470:140) */
+  .login--carretera {
+    padding-top: calc(84px + var(--safe-top));
+    padding-bottom: calc(clamp(104px, 17vh, 170px) * 0.42 + 27vw + 14px + var(--safe-bottom));
+  }
+  .login--carretera .login__card { margin-top: 0; }
+}
+.login__momento {
+  margin-top: var(--s-4);
+  padding: 4px 12px;
+  border-radius: var(--r-full);
+  background: var(--fill-subtle);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--label-2);
+}
+.login__momento + .login__heading { margin-top: var(--s-3); }
+
+/* Pantallas bajas en vertical (teléfonos chicos): tarjeta más compacta */
+@media (max-height: 700px) and (orientation: portrait) {
+  .login--carretera .login__content { padding: var(--s-5) var(--s-5) var(--s-4); }
+  .login--carretera .login__momento { margin-top: var(--s-3); }
+  .login--carretera .login__form { margin-top: var(--s-4); gap: var(--s-3); }
+  .login--carretera .login__help { margin-top: var(--s-3); }
+}
+/* Teléfonos chicos: la tarjeta no deja lugar para el camión. La escena va con la página:
+   arriba la tarjeta sobre el cielo y, al bajar, la carretera con el camión completo */
+@media (max-height: 700px) and (orientation: portrait) and (max-width: 640px) {
+  .login--carretera .escena { position: absolute; }
+  .login--carretera .login__footer { position: absolute; }
+}
+/* Teléfono horizontal: la tarjeta a la derecha y el camión a la vista a la izquierda */
+@media (orientation: landscape) and (max-height: 520px) {
+  .login--carretera {
+    align-items: flex-end;
+    padding: calc(var(--s-4) + var(--safe-top)) calc(4vw + var(--safe-right, 0px)) calc(var(--s-4) + var(--safe-bottom));
+  }
+  .login--carretera .login__card { max-width: 23rem; }
+  /* La tarjeta ocupa la derecha: el pie se centra bajo el camión (que va de 2vw a 46vw) */
+  .login--carretera .login__footer { left: 24vw; }
+  .login--carretera .login__content { padding: var(--s-5) var(--s-5) var(--s-4); }
 }
