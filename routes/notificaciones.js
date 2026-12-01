@@ -45,31 +45,28 @@ function guardarClave(db, clave, valor) {
 module.exports = (db) => {
   const router = express.Router();
 
-  // Estado de los tres canales
+  // Estado de los canales (WhatsApp y correo)
   router.get('/notificaciones/canales', async (req, res) => {
     const pool = req.db || db;
     try {
-      const whatsapp = await notif.estadoWhatsapp();
+      const whatsapp = await notif.estadoWhatsapp(notif.instanciaDeDb(pool));
       const correo = { proveedor: await notif.proveedorCorreo(pool) };
-      const sms = await notif.proveedorSms(pool);
-      const claves = await leerClaves(pool, ['notif_sms_proveedor', 'notif_sms_activo', 'notif_email_proveedor']);
       const remitente = await leerRemitente(pool);
       res.json({
         whatsapp,
         correo: { ...correo, ...remitente, proveedores: ['ses', 'smtp'] },
-        sms: { proveedor: claves.notif_sms_proveedor || 'twilio', activo: claves.notif_sms_activo === '1', proveedores: ['twilio', 'infobip'] },
       });
     } catch (e) {
       res.status(500).json({ error: e.message });
     }
   });
 
-  // Cambiar proveedor de correo o activar/proveedor de SMS (sin credenciales: esas van en el .env)
+  // Cambiar proveedor y remitente del correo (sin credenciales de AWS: esas van en el .env)
   router.put('/notificaciones/canales', async (req, res) => {
     const pool = req.db || db;
-    const { correo_proveedor, sms_proveedor, sms_activo, from_name, from_email } = req.body || {};
+    const { correo_proveedor, from_name, from_email } = req.body || {};
     try {
-      const antes = await leerClaves(pool, ['notif_email_proveedor', 'notif_sms_proveedor', 'notif_sms_activo']);
+      const antes = await leerClaves(pool, ['notif_email_proveedor']);
       const cambios = {};
       if (from_name !== undefined || from_email !== undefined) {
         const previo = await leerRemitente(pool);
@@ -83,16 +80,6 @@ module.exports = (db) => {
         if (!['ses', 'smtp'].includes(correo_proveedor)) return res.status(400).json({ error: 'Proveedor de correo no válido' });
         await guardarClave(pool, 'notif_email_proveedor', correo_proveedor);
         cambios.correo_proveedor = { from: antes.notif_email_proveedor || 'ses', to: correo_proveedor };
-      }
-      if (sms_proveedor !== undefined) {
-        if (!['twilio', 'infobip'].includes(sms_proveedor)) return res.status(400).json({ error: 'Proveedor de SMS no válido' });
-        await guardarClave(pool, 'notif_sms_proveedor', sms_proveedor);
-        cambios.sms_proveedor = { from: antes.notif_sms_proveedor || 'twilio', to: sms_proveedor };
-      }
-      if (sms_activo !== undefined) {
-        const valor = sms_activo ? '1' : '0';
-        await guardarClave(pool, 'notif_sms_activo', valor);
-        cambios.sms_activo = { from: antes.notif_sms_activo === '1', to: !!sms_activo };
       }
       if (Object.keys(cambios).length) {
         audit(pool, actorFrom(req), { action: 'UPDATE', entity: 'notification-channel', entityId: 'canales', summary: 'Cambió la configuración de canales de notificación', changes: cambios });
