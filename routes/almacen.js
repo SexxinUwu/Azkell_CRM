@@ -1638,6 +1638,9 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
         });
     });
 
+    // Compras necesita el panorama completo: la lista trae todas las órdenes (antes solo las 300 más recientes y las
+    // anteriores desaparecían). El tope alto solo protege a la base si algún día crece de forma descontrolada.
+    const LIMITE_ENTRADAS = 5000;
     router.get('/entradas', (req, res) => {
         const tdb = getDb(req);
         let where = '';
@@ -1653,7 +1656,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                  SELECT * FROM entradas_inv e
                  ${where}
                  ORDER BY e.fecha DESC, e.id DESC
-                 LIMIT 300
+                 LIMIT ${LIMITE_ENTRADAS}
              ) e
              LEFT JOIN (
                  SELECT r.oc_id, SUM(dr.cantidad_recibida) AS total_recibido, COUNT(DISTINCT r.id) AS cant_recepciones
