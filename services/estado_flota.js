@@ -136,4 +136,4 @@ function aHoja(filas) {
     };
 }
 
-module.exports = { calcularEstadoFlota, aHoja, textoMps, textoBacklog };
+module.exports = { calcularEstadoFlota, aHoja, textoMps, textoBacklog, umbralDe };

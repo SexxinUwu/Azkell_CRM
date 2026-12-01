@@ -7,6 +7,7 @@ const { datosGpsUnidad, limpiarPlaca } = require('../services/wialon_unidad');
 const { STOCK_SQL } = require('../services/almacen_stock');
 const vistaAudit = require('../services/auditoria_vista');
 const { rangoLima } = require('../services/auditoria');
+const { calcularEstadoFlota, umbralDe } = require('../services/estado_flota');
 
 const PERMISO_TALLER = ['ot.ver', 'status_rampa.ver', 'trabajos_ot.ver', 'reportes_ot.ver', 'sal_inv.ver'];
 const PERMISO_GPS = ['gps.ver'];
@@ -211,7 +212,10 @@ const HERRAMIENTAS = {
       const placa = limpiarPlaca(args.placa);
       if (placa.length < 5) throw new ErrorConsulta('No entendí la placa. Pídele que la repita completa.');
       const limpia = "REPLACE(REPLACE(UPPER(%s), '-', ''), ' ', '')";
-      const [unidad] = await db_query(db, `SELECT placa, metrica FROM placas WHERE ${limpia.replace('%s', 'placa')} = ? LIMIT 1`, [placa]);
+      const [unidad] = await db_query(db, `SELECT placa, metrica, uts FROM placas WHERE ${limpia.replace('%s', 'placa')} = ? LIMIT 1`, [placa]);
+      const [cfgUmbral] = await db_query(db, "SELECT valor FROM configuracion_erp WHERE clave = 'fleetrun_uts_umbrales' LIMIT 1", []);
+      let umbrales = {};
+      try { umbrales = JSON.parse((cfgUmbral && cfgUmbral.valor) || '{}') || {}; } catch { umbrales = {}; }
       const filas = await db_query(db,
         `SELECT f.tipo_mp, DATE_FORMAT(f.fecha, '%Y-%m-%d') AS fecha, f.km_actual, f.km_proximo, f.frecuencia_km
          FROM fleetrun f
@@ -236,7 +240,7 @@ const HERRAMIENTAS = {
           const faltan = actual != null ? Math.round(proximo - actual) : null;
           return {
             tipo: f.tipo_mp, ultimo_realizado: f.fecha, km_del_ultimo: Number(f.km_actual) || null, toca_a_los: proximo,
-            faltan, estado: faltan == null ? 'sin dato actual' : faltan < 0 ? 'VENCIDO' : faltan <= 1000 ? 'por vencer' : 'al día',
+            faltan, estado: faltan == null ? 'sin dato actual' : faltan <= 0 ? 'VENCIDO' : faltan <= umbralDe(unidad?.uts, porHoras, umbrales) ? 'por vencer' : 'al día',
           };
         })
         .sort((a, b) => (a.faltan ?? 1e9) - (b.faltan ?? 1e9))
@@ -564,6 +568,72 @@ const HERRAMIENTAS = {
           stock: Number(r.stock_actual) || 0, stock_minimo: Number(r.stock_min) || 0,
           bajo_minimo: Number(r.stock_min) > 0 && Number(r.stock_actual) <= Number(r.stock_min),
           costo_soles: dinero(r.costo_soles), estado: r.estado_art || '' })),
+      };
+    },
+  },
+
+  estado_flota: {
+    permiso: PERMISO_MANTENIMIENTO,
+    sinPermiso: 'Esta persona no tiene permiso para ver el mantenimiento preventivo. Dile que lo solicite al administrador.',
+    declaracion: {
+      name: 'estado_flota',
+      description: 'Resumen de toda la flota activa y en uso: cuántas unidades tienen mantenimiento preventivo vencido, por vencer, al día o sin datos, y la lista de las unidades con vencidos o por vencer (con cada mantenimiento y su backlog abierto). Úsalo para preguntas como "qué unidades tienen el mantenimiento vencido" o "cómo está la flota". Es lo mismo que muestra la pantalla Estado de flota.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          estado: { type: 'STRING', enum: ['vencido', 'por_vencer'], description: 'Solo las unidades en ese estado. Omitir para ver las dos.' },
+          limite: { type: 'INTEGER', description: 'Cuántas unidades listar (por defecto 10, máximo 50).' },
+        },
+      },
+    },
+    async ejecutar(args, db) {
+      const filas = await calcularEstadoFlota(db);
+      const cuenta = (e) => filas.filter(f => f.estado_preventivo === e).length;
+      const estado = args.estado === 'vencido' || args.estado === 'por_vencer' ? args.estado : null;
+      const lista = filas
+        .filter(f => (estado ? f.estado_preventivo === estado : f.estado_preventivo === 'vencido' || f.estado_preventivo === 'por_vencer'))
+        .sort((a, b) => (a.estado_preventivo === b.estado_preventivo ? a.placa.localeCompare(b.placa) : a.estado_preventivo === 'vencido' ? -1 : 1))
+        .slice(0, limiteDeArgs(args));
+      return {
+        unidades_activas_en_uso: filas.length,
+        con_preventivo_vencido: cuenta('vencido'), con_preventivo_por_vencer: cuenta('por_vencer'), al_dia: cuenta('al_dia'), sin_datos_de_preventivo: cuenta('sin_datos'),
+        con_backlog_abierto: filas.filter(f => f.backlog.length).length,
+        unidades: lista.map(f => ({
+          placa: f.placa, empresa: f.empresa, tipo: f.tipo, estado: f.estado_preventivo,
+          mantenimientos: f.mps.map(m => `${m.tipo_mp}: ${m.estado === 'vencido' ? 'vencido' : 'por vencer'} (${m.faltan >= 0 ? 'faltan' : 'pasado'} ${Math.round(Math.abs(m.faltan))} ${m.unidad})`),
+          backlog_abierto: f.backlog.length,
+        })),
+      };
+    },
+  },
+
+  backlog_pendiente: {
+    permiso: PERMISO_TALLER,
+    sinPermiso: 'Esta persona no tiene permiso para ver el taller. Dile que lo solicite al administrador.',
+    declaracion: {
+      name: 'backlog_pendiente',
+      description: 'Backlog abierto (trabajos pendientes que no están finalizados) de una unidad por su placa, o de toda la flota si no se da placa (entonces trae las unidades con más pendientes). Cada pendiente trae tema, tarea, estado y fecha de reporte.',
+      parameters: {
+        type: 'OBJECT',
+        properties: {
+          placa: { type: 'STRING', description: 'Placa de la unidad, por ejemplo BSS899. Omitir para toda la flota.' },
+          limite: { type: 'INTEGER', description: 'Cuántas unidades listar cuando no se da placa (por defecto 10, máximo 50).' },
+        },
+      },
+    },
+    async ejecutar(args, db) {
+      const filas = await calcularEstadoFlota(db);
+      const conBacklog = filas.filter(f => f.backlog.length);
+      if (args.placa) {
+        const placa = placaDeArgs(args);
+        const u = filas.find(f => limpiarPlaca(f.placa) === placa);
+        if (!u) throw new ErrorConsulta(`La placa ${placa} no figura entre las unidades activas y en uso.`);
+        return { placa: u.placa, pendientes: u.backlog.length, backlog: u.backlog.map(b => ({ tema: texto(b.tema, 80), tarea: texto(b.tarea, 240), estado: b.estado, reportado: b.fecha_reporte, ot: b.ticket_ot || null })) };
+      }
+      return {
+        unidades_con_backlog: conBacklog.length, pendientes_en_total: conBacklog.reduce((a, f) => a + f.backlog.length, 0),
+        unidades: conBacklog.sort((a, b) => b.backlog.length - a.backlog.length).slice(0, limiteDeArgs(args))
+          .map(f => ({ placa: f.placa, empresa: f.empresa, pendientes: f.backlog.length, trabajos: f.backlog.slice(0, 5).map(b => texto([b.tema, b.tarea].filter(Boolean).join(': '), 160)) })),
       };
     },
   },
