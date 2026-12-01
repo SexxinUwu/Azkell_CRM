@@ -170,7 +170,9 @@ const ALLOWED_ORIGINS = [
     process.env.APP_URL,
     'capacitor://localhost',
     'http://localhost',
-    'http://localhost:3000'
+    'http://localhost:3000',
+    // Pantalla en desarrollo (Vite): solo fuera de producción
+    ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173'])
 ].filter(Boolean);
 app.use(cors({
     origin: function(origin, cb) {
