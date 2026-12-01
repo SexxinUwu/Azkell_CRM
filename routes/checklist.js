@@ -1306,7 +1306,7 @@ module.exports = function (db, broadcast, logAudit) {
              VALUES (?, ?, ?, 'Falla crítica', ?, ?, DATE(UTC_TIMESTAMP() - INTERVAL 5 HOUR), 'Pendiente', ?, ?)`,
             [backlogId, placa || '', km || 0, descripcion, reportadoPor || 'Sistema', 'Sistema', folio]
         );
-        // Aviso de falla crítica (WhatsApp / correo / SMS según la regla "Alerta crítica de checklist"). No bloquea ni lanza errores.
+        // Aviso de falla crítica (WhatsApp / correo según la regla "Alerta crítica de checklist"). No bloquea ni lanza errores.
         eventosNotif.notificar(tdb, 'checklist_critico', eventosNotif.avisoChecklistCritico({ folio, placa, reportadoPor, detalle: descripcion, backlogId }));
     }
     function textoFallasCriticas(listas, libres) {
