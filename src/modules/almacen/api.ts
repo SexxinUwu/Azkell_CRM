@@ -301,9 +301,10 @@ export function useEmpresaDocumentos() {
   });
 }
 
-export function useEntradas() {
+export function useEntradas(opciones: { enabled?: boolean } = {}) {
   return useQuery<EntradaInv[]>({
     queryKey: ['almacen', 'entradas'],
+    enabled: opciones.enabled ?? true,
     queryFn: () => api('/almacen/entradas'),
     staleTime: 30_000,
   });
@@ -989,6 +990,34 @@ export function useLotes(inventarioId: string | null, verAgotados = false) {
     enabled: !!inventarioId,
     queryFn: () => api(`/almacen/inventario/${encodeURIComponent(String(inventarioId))}/lotes${verAgotados ? '?agotados=1' : ''}`),
     staleTime: 15_000,
+  });
+}
+
+/** Última compra de un artículo: la orden más reciente que lo trajo (proveedor, precio y factura) */
+export interface UltimaCompra {
+  id: string;
+  fecha: string;
+  proveedor_id: string | null;
+  proveedor_nombre: string | null;
+  /** Número de la factura del proveedor (F001-00012345) */
+  documento_referencia: string | null;
+  moneda: 'PEN' | 'USD' | string;
+  tipo_cambio: number | null;
+  estado: string | null;
+  estado_factura: string | null;
+  tipo_orden: string | null;
+  tiene_factura: boolean;
+  url_factura_ver: string | null;
+  cantidad: number;
+  costo_unitario: number;
+  moneda_linea: 'PEN' | 'USD' | string;
+}
+export function useUltimaCompra(inventarioId: string | null) {
+  return useQuery<{ compra: UltimaCompra | null; compras: number }>({
+    queryKey: ['almacen', 'ultima-compra', inventarioId],
+    enabled: !!inventarioId,
+    queryFn: () => api(`/almacen/inventario/${encodeURIComponent(String(inventarioId))}/ultima-compra`),
+    staleTime: 60_000,
   });
 }
 

@@ -13,6 +13,7 @@ import { LotesArticulo } from './LotesArticulo';
 import { formatMoneda, formatSoles } from '../../core/lib/format';
 import { KardexMovimientos } from './KardexMovimientos';
 import { marcasCompatibles, marcaVisible, titulo } from './InventarioGrid';
+import { UltimaCompraArticulo } from './UltimaCompraArticulo';
 import './inventario-ficha.css';
 
 interface Props {
@@ -153,6 +154,9 @@ export function InventarioFicha({ articulo: a, onEditar, onEliminar, onActualiza
         </div>
       </section>
 
+      {/* De dónde vino: proveedor, orden y factura sin ir a Entradas */}
+      {!esServicioFicha && <UltimaCompraArticulo articulo={a} />}
+
       <div className="art-pestanas" role="tablist" aria-label="Detalle del artículo">
         {([['detalle', 'Detalle'], ['movimientos', 'Movimientos'], ...(esServicioFicha ? [] : [['lotes', 'Lotes']])] as [Pestana, string][]).map(([k, t]) => (
           <button key={k} type="button" role="tab" aria-selected={pestana === k}
@@ -176,7 +180,6 @@ export function InventarioFicha({ articulo: a, onEditar, onEliminar, onActualiza
             <Dato etiqueta="Anaquel" valor={a.anaquel} />
             <Dato etiqueta="Ubicación" valor={a.ubicacion} />
             <Dato etiqueta="Código ítem" valor={a.codigo_item} />
-            <Dato etiqueta="Último proveedor" valor={a.ultimo_proveedor} />
             {esLlanta && <Dato etiqueta="Medida" valor={llanta?.medida} />}
             {esLlanta && <Dato etiqueta="Modelo" valor={llanta?.modelo} />}
             {esLlanta && <Dato etiqueta="Cocada inicial" valor={llanta?.cocada_inicial != null ? `${llanta.cocada_inicial} mm` : null} />}
