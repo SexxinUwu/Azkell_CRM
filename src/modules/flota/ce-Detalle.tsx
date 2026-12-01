@@ -2,9 +2,8 @@ import './ce-detalle.css';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'motion/react';
-import { CalendarDays, CarFront, Cog, Fingerprint, Gauge, Hash, Layers, Palette, ShieldAlert, ShieldCheck, Tag, Truck } from 'lucide-react';
+import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { FilePdf, MessageCircle, Pencil } from '../../core/ui/IconosArchivo';
-import type { ReactNode } from 'react';
 import { Button } from '../../core/ui/Button';
 import { LicensePlate } from '../../core/ui/LicensePlate';
 import { SegmentedControl } from '../../core/ui/SegmentedControl';
@@ -31,16 +30,13 @@ interface Props {
   onWhatsApp: (a: EntregaVehiculo) => void;
 }
 
-/** Una especificación de la unidad: icono, etiqueta y valor (vacío si no se llenó) */
-function Spec({ icono, etiqueta, valor, mono, ancho, destacado }: { icono: ReactNode; etiqueta: string; valor: unknown; mono?: boolean; ancho?: boolean; destacado?: boolean }) {
+/** Un identificador de la unidad en la línea de códigos (vacío si no se llenó) */
+function Dato({ etiqueta, valor, mono }: { etiqueta: string; valor: unknown; mono?: boolean }) {
   const texto = String(valor ?? '').trim();
   return (
-    <div className={`ced-spec${ancho ? ' ced-spec--ancho' : ''}${destacado ? ' ced-spec--destacado' : ''}${texto ? '' : ' ced-spec--vacio'}`}>
-      <span className="ced-spec__icono" aria-hidden>{icono}</span>
-      <div className="ced-spec__texto">
-        <span className="ced-spec__etq">{etiqueta}</span>
-        <span className={`ced-spec__valor${mono ? ' ced-spec__valor--mono' : ''}`}>{texto || 'Sin dato'}</span>
-      </div>
+    <div className="ced-dato">
+      <dt>{etiqueta}</dt>
+      <dd className={`${mono ? 'ced-dato--mono' : ''}${texto ? '' : ' ced-dato--vacio'}`}>{texto || 'Sin dato'}</dd>
     </div>
   );
 }
@@ -74,6 +70,12 @@ export function CeDetalle({ acta, ocupado, puedeEditar, onClose, onEditar, onPdf
   const estado = estadoActa(resumen.malos);
   const pct = (n: number) => (resumen.total ? (n / resumen.total) * 100 : 0);
   const trans = reducir ? { duration: 0 } : spring;
+  const km = Number(acta?.kilometraje) || 0;
+  const titulo = acta ? [acta.marca, acta.modelo].filter(Boolean).join(' ') : '';
+  const clase = String(acta?.clase ?? '').trim();
+  const tipo = String(acta?.tipo ?? '').trim();
+  // Clase y tipo suelen repetirse ("Camión"): se muestra el tipo solo si aporta algo
+  const subtitulo = acta ? [clase, tipo && tipo.toLowerCase() !== clase.toLowerCase() ? tipo : '', acta.color].filter(Boolean).join(' · ') : '';
 
   return (
     <Sheet open={!!acta} onClose={onClose} ancho anclaAbajo ligera title={acta ? `Acta ${acta.numero_inventario || acta.id}` : ''}
@@ -87,43 +89,43 @@ export function CeDetalle({ acta, ocupado, puedeEditar, onClose, onEditar, onPdf
       {acta && (
         <div className="ced">
           <header className="ced-hero">
-            <div className="ced-hero__izq">
+            <div className="ced-hero__fila">
               <LicensePlate plate={acta.placa} size="lg" />
               <div className="ced-hero__texto">
-                <span className="ced-hero__unidad">{[acta.clase, acta.marca, acta.modelo].filter(Boolean).join(' · ') || 'Unidad'}</span>
-                <span className="ced-hero__sub"><CalendarDays size={14} /> {formatFechaPe(acta.fecha)} · {acta.motivo || 'Entrega de unidad'}</span>
+                <h3 className="ced-hero__unidad">{titulo || 'Unidad'}</h3>
+                <span className="ced-hero__sub">{subtitulo}</span>
+              </div>
+              <div className="ced-km">
+                {km > 0
+                  ? <span className="ced-km__valor">{km.toLocaleString('es-PE')}<small> km</small></span>
+                  : <span className="ced-km__valor ced-km__valor--vacio">Sin km</span>}
+                <span className="ced-km__etq">al momento de la entrega</span>
               </div>
             </div>
-            <span className={`ced-estado${estado.conNovedades ? ' ced-estado--nov' : ''}`}>
-              {estado.conNovedades ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />} {estado.texto}
-            </span>
+            <dl className="ced-ids">
+              <Dato etiqueta="Motor" valor={acta.numero_motor} mono />
+              <Dato etiqueta="Serie / VIN" valor={acta.numero_serie} mono />
+              <Dato etiqueta="Fecha" valor={formatFechaPe(acta.fecha)} />
+              <Dato etiqueta="Motivo" valor={acta.motivo || 'Entrega de unidad'} />
+            </dl>
           </header>
 
           <section className="ced-resumen" aria-label="Estado del inventario">
-            <div className="ced-kpi"><strong>{resumen.total}</strong><span>Revisadas</span></div>
-            <div className="ced-kpi ced-kpi--ok"><strong>{resumen.buenos}</strong><span>Buenas</span></div>
-            <div className="ced-kpi ced-kpi--reg"><strong>{resumen.regulares}</strong><span>Regulares</span></div>
-            <div className="ced-kpi ced-kpi--mal"><strong>{resumen.malos}</strong><span>Malas</span></div>
+            <div className="ced-resumen__fila">
+              <span className={`ced-estado${estado.conNovedades ? ' ced-estado--nov' : ''}`}>
+                {estado.conNovedades ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />} {estado.texto}
+              </span>
+              <span className="ced-conteo">
+                <b>{resumen.total}</b> revisadas
+                <i aria-hidden>·</i><b className="ced-conteo--ok">{resumen.buenos}</b> buenas
+                <i aria-hidden>·</i><b className={resumen.regulares ? 'ced-conteo--reg' : ''}>{resumen.regulares}</b> regulares
+                <i aria-hidden>·</i><b className={resumen.malos ? 'ced-conteo--mal' : ''}>{resumen.malos}</b> malas
+              </span>
+            </div>
             <div className="ced-barra" role="img" aria-label={`${resumen.buenos} buenas, ${resumen.regulares} regulares, ${resumen.malos} malas`}>
               <motion.i className="ced-barra__ok" initial={{ width: 0 }} animate={{ width: `${pct(resumen.buenos)}%` }} transition={trans} />
               <motion.i className="ced-barra__reg" initial={{ width: 0 }} animate={{ width: `${pct(resumen.regulares)}%` }} transition={trans} />
               <motion.i className="ced-barra__mal" initial={{ width: 0 }} animate={{ width: `${pct(resumen.malos)}%` }} transition={trans} />
-            </div>
-          </section>
-
-          <section className="ced-bloque">
-            <h3 className="ced-titulo">Vehículo</h3>
-            <div className="ced-specs">
-              <Spec icono={<Truck size={18} />} etiqueta="Clase" valor={acta.clase} />
-              <Spec icono={<Tag size={18} />} etiqueta="Marca" valor={acta.marca} />
-              <Spec icono={<Layers size={18} />} etiqueta="Tipo" valor={acta.tipo} />
-              <Spec icono={<CarFront size={18} />} etiqueta="Modelo" valor={acta.modelo} />
-              <Spec icono={<Palette size={18} />} etiqueta="Color" valor={acta.color} />
-              <Spec icono={<Gauge size={18} />} etiqueta="Kilometraje" destacado ancho
-                valor={Number(acta.kilometraje) > 0 ? `${Number(acta.kilometraje).toLocaleString('es-PE')} km` : ''} mono />
-              <Spec icono={<Hash size={18} />} etiqueta="N° inventario" valor={acta.numero_inventario || acta.id} mono />
-              <Spec icono={<Cog size={18} />} etiqueta="Número del motor" valor={acta.numero_motor} mono ancho />
-              <Spec icono={<Fingerprint size={18} />} etiqueta="Serie / VIN" valor={acta.numero_serie} mono ancho />
             </div>
           </section>
 

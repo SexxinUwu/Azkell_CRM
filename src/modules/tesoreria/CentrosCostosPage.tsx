@@ -87,6 +87,12 @@ function Centros({ arriba }: { arriba: ReactNode }) {
           </div>
         </div>
       </>}
+      filtros={[
+        { id: 'nivel', titulo: 'Nivel', valor: c => c.nivel },
+        { id: 'cuenta', titulo: 'Cuenta contable', valor: c => c.cuenta_contable },
+        { id: 'placa', titulo: 'Placa', valor: c => (conPlaca(c) ? 'Exige placa' : 'No exige') },
+        { id: 'estado', titulo: 'Estado', valor: c => (c.estado === 'ACTIVO' ? 'Activo' : 'Inactivo') },
+      ]}
       tabla={{
         id: 'centros-costos', className: 'tabla-redim--compacta',
         columnas: [...COLUMNAS_CENTROS, ...(d ? [{ id: 'borrar', titulo: '', ancho: 48, minimo: 44, alinear: 'center' as const }] : [])],
