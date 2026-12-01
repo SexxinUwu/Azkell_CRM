@@ -4,6 +4,7 @@ import { FileSpreadsheet } from './IconosArchivo';
 import { Button, PageLoader } from './Button';
 import { EmptyState, Notice, Page, PageHeader } from './Display';
 import { Field, SearchField, SelectInput, TextInput } from './Field';
+import { FiltrosColumnas, valoresDe } from './FiltrosColumnas';
 import { MenuOtros } from './MenuOtros';
 import { AccionesCabecera } from './AccionesCabecera';
 import { Celda, TablaRedimensionable, type ColumnaTabla } from './TablaRedimensionable';
@@ -71,6 +72,8 @@ export interface CrudListaProps<T> {
   arriba?: ReactNode;
   mensajeVacio?: string;
   /** Vista en tabla (en lugar de tarjetas): columnas y celdas de cada fila. Las acciones pasan a iconos con su nombre al pasar el mouse. */
+  /** Un filtro por columna (se abre desde el botón de filtros): título y valor de cada fila */
+  filtros?: Array<{ id: string; titulo: string; valor: (t: T) => string | null | undefined }>;
   tabla?: { id: string; columnas: ColumnaTabla[]; celdas: (t: T) => ReactNode[]; className?: string };
 }
 
@@ -87,10 +90,17 @@ export function CrudLista<T>(p: CrudListaProps<T>) {
   const [porEliminar, setPorEliminar] = useState<T | null>(null);
   const [eliminando, setEliminando] = useState(false);
 
+  const [elegidos, setElegidos] = useState<Record<string, string>>({});
+
   const visibles = useMemo(() => {
     const q = busqueda.trim().toUpperCase();
-    return q ? p.datos.filter(t => p.buscarEn(t).toUpperCase().includes(q)) : p.datos;
-  }, [p.datos, p.buscarEn, busqueda]); // eslint-disable-line react-hooks/exhaustive-deps
+    return p.datos.filter(t => {
+      if (q && !p.buscarEn(t).toUpperCase().includes(q)) return false;
+      return (p.filtros ?? []).every(f => !elegidos[f.id] || String(f.valor(t) ?? '').trim() === elegidos[f.id]);
+    });
+  }, [p.datos, p.buscarEn, p.filtros, busqueda, elegidos]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const hayFiltro = busqueda.trim() !== '' || Object.values(elegidos).some(Boolean);
 
   async function confirmarEliminar() {
     if (!porEliminar || !p.eliminar) return;
@@ -137,12 +147,16 @@ export function CrudLista<T>(p: CrudListaProps<T>) {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s-3)' }}>
           {p.arriba}
-          {p.datos.length > 0 && <SearchField value={busqueda} onChange={setBusqueda} placeholder="Buscar…" />}
+          {p.datos.length > 0 && (p.filtros?.length ? (
+            <FiltrosColumnas busqueda={busqueda} onBusqueda={setBusqueda} placeholder="Buscar en todas las columnas…"
+              filtros={p.filtros.map(f => ({ id: f.id, titulo: f.titulo, opciones: valoresDe(p.datos, f.valor) }))}
+              valores={elegidos} onValores={setElegidos} resultado={visibles.length} unidad="registro" />
+          ) : <SearchField value={busqueda} onChange={setBusqueda} placeholder="Buscar…" />)}
 
           {visibles.length === 0 ? (
-            <EmptyState icon={busqueda ? <SearchX size={22} /> : p.icono} title={busqueda ? 'Sin coincidencias' : `Sin ${p.titulo.toLowerCase()}`}>
-              {busqueda
-                ? <button type="button" className="placas-limpiar" onClick={() => setBusqueda('')}>Quitar búsqueda</button>
+            <EmptyState icon={hayFiltro ? <SearchX size={22} /> : p.icono} title={hayFiltro ? 'Sin coincidencias' : `Sin ${p.titulo.toLowerCase()}`}>
+              {hayFiltro
+                ? <button type="button" className="placas-limpiar" onClick={() => { setBusqueda(''); setElegidos({}); }}>Quitar búsqueda y filtros</button>
                 : p.mensajeVacio ?? (p.crear ? <>Crea el primero con <strong>Nuevo</strong>.</> : 'Aún no hay registros.')}
             </EmptyState>
           ) : p.tabla ? (

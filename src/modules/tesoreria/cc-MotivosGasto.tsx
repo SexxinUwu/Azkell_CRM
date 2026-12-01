@@ -5,7 +5,8 @@ import { FileSpreadsheet } from '../../core/ui/IconosArchivo';
 import { Button, PageLoader } from '../../core/ui/Button';
 import { Badge, EmptyState, Notice, Page, PageHeader } from '../../core/ui/Display';
 import { Combobox, type ComboboxOption } from '../../core/ui/Combobox';
-import { Field, SearchField, SelectInput, TextInput } from '../../core/ui/Field';
+import { Field, SelectInput, TextInput } from '../../core/ui/Field';
+import { FiltrosColumnas, valoresDe } from '../../core/ui/FiltrosColumnas';
 import { AccionesCabecera } from '../../core/ui/AccionesCabecera';
 import { Celda, TablaRedimensionable, type ColumnaTabla } from '../../core/ui/TablaRedimensionable';
 import { Sheet } from '../../core/ui/Sheet';
@@ -34,16 +35,26 @@ export function CcMotivosGasto({ arriba }: { arriba: ReactNode }) {
   const toast = useToast();
   const [busqueda, setBusqueda] = useState('');
   const [editando, setEditando] = useState<{ item: MotivoGasto | null } | null>(null);
+  const [elegidos, setElegidos] = useState<Record<string, string>>({});
 
   const puedeEscribir = can('tesoreria_centros_costos.crear', 'tesoreria_caja.crear');
   const lista: MotivoGasto[] = q.data ?? [];
   const centros = cc.data ?? [];
   const nombreCentro = useMemo(() => new Map(centros.map(c => [c.codigo, c.nombre])), [centros]);
 
+  const estadoDe = (m: MotivoGasto) => (String(m.estado).toUpperCase() === 'ACTIVO' ? 'Activo' : 'Inactivo');
+  const centroDe = (m: MotivoGasto) => m.centro_costo_codigo || 'Sin sugerencia';
   const visibles = useMemo(() => {
     const t = busqueda.trim().toUpperCase();
-    return t ? lista.filter(m => `${m.motivo} ${m.sub_motivo} ${m.centro_costo_codigo ?? ''}`.toUpperCase().includes(t)) : lista;
-  }, [lista, busqueda]);
+    return lista.filter(m => {
+      if (t && !`${m.motivo} ${m.sub_motivo} ${m.centro_costo_codigo ?? ''} ${nombreCentro.get(m.centro_costo_codigo ?? '') ?? ''}`.toUpperCase().includes(t)) return false;
+      if (elegidos.motivo && m.motivo.trim() !== elegidos.motivo) return false;
+      if (elegidos.centro && centroDe(m) !== elegidos.centro) return false;
+      if (elegidos.estado && estadoDe(m) !== elegidos.estado) return false;
+      return true;
+    });
+  }, [lista, busqueda, elegidos, nombreCentro]);
+  const hayFiltro = busqueda.trim() !== '' || Object.values(elegidos).some(Boolean);
 
   const principales = new Set(lista.map(m => clave(m.motivo))).size;
 
@@ -76,12 +87,20 @@ export function CcMotivosGasto({ arriba }: { arriba: ReactNode }) {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s-3)' }}>
           {arriba}
-          {lista.length > 0 && <SearchField value={busqueda} onChange={setBusqueda} placeholder="Motivo, sub motivo o centro…" />}
+          {lista.length > 0 && (
+            <FiltrosColumnas busqueda={busqueda} onBusqueda={setBusqueda} placeholder="Buscar en todas las columnas…"
+              filtros={[
+                { id: 'motivo', titulo: 'Motivo', opciones: valoresDe(lista, m => m.motivo) },
+                { id: 'centro', titulo: 'Centro de costos', opciones: valoresDe(lista, centroDe) },
+                { id: 'estado', titulo: 'Estado', opciones: valoresDe(lista, estadoDe) },
+              ]}
+              valores={elegidos} onValores={setElegidos} resultado={visibles.length} unidad="concepto" />
+          )}
 
           {visibles.length === 0 ? (
-            <EmptyState icon={busqueda ? <SearchX size={22} /> : <Tags size={22} />} title={busqueda ? 'Sin coincidencias' : 'Sin conceptos de gasto'}>
-              {busqueda
-                ? <button type="button" className="placas-limpiar" onClick={() => setBusqueda('')}>Quitar búsqueda</button>
+            <EmptyState icon={hayFiltro ? <SearchX size={22} /> : <Tags size={22} />} title={hayFiltro ? 'Sin coincidencias' : 'Sin conceptos de gasto'}>
+              {hayFiltro
+                ? <button type="button" className="placas-limpiar" onClick={() => { setBusqueda(''); setElegidos({}); }}>Quitar búsqueda y filtros</button>
                 : puedeEscribir ? <>Crea el primero con <strong>Nuevo concepto</strong>.</> : 'Aún no hay conceptos registrados.'}
             </EmptyState>
           ) : (
