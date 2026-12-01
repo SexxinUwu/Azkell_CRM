@@ -63,9 +63,6 @@ function etiquetaPermiso(v: string): string {
 }
 
 /** Copia al portapapeles con confirmación háptica. Sin avisos emergentes. */
-/** La llave oculta: se ve el comienzo (ak_live_) y el resto en puntos */
-const ocultar = (clave: string) => `${clave.slice(0, 8)}${'•'.repeat(24)}`;
-
 async function copiar(texto: string) {
   await navigator.clipboard.writeText(texto);
   haptic('success');
@@ -75,7 +72,13 @@ function TarjetaLlave({ k, onEstado, onEliminar }: {
   k: LlaveApi; onEstado: (estado: 'activo' | 'inactivo') => void; onEliminar: () => void;
 }) {
   const toast = useToast();
-  const [visible, setVisible] = useState(false);
+  const [completa, setCompleta] = useState<string | null>(null);   // la llave entera, solo mientras está a la vista
+  const [cargando, setCargando] = useState(false);
+  /** La llave completa se pide al servidor solo cuando se necesita (ojo o Copiar) */
+  async function pedirClave() {
+    setCargando(true);
+    try { return (await api<{ api_key: string }>(`/sistema/api-keys/${k.id}/clave`)).api_key; } finally { setCargando(false); }
+  }
   const activa = k.estado === 'activo';
   const revocada = k.estado === 'revocado';
   const permisos = scopesDe(k);
@@ -95,13 +98,13 @@ function TarjetaLlave({ k, onEstado, onEliminar }: {
       </header>
 
       <div className="apigw-token">
-        <code>{visible ? k.api_key : ocultar(k.api_key)}</code>
-        <button type="button" className="apigw-copiar" aria-label={visible ? 'Ocultar la llave' : 'Mostrar la llave'} aria-pressed={visible}
-          onClick={() => setVisible(v => !v)}>
-          {visible ? <EyeOff size={15} /> : <Eye size={15} />}
+        <code>{completa ?? k.api_key}</code>
+        <button type="button" className="apigw-copiar" aria-label={completa ? 'Ocultar la llave' : 'Mostrar la llave'} aria-pressed={!!completa} disabled={cargando}
+          onClick={() => (completa ? setCompleta(null) : pedirClave().then(setCompleta).catch(e => toast(errorMessage(e), 'error')))}>
+          {completa ? <EyeOff size={15} /> : <Eye size={15} />}
         </button>
-        <button type="button" className="apigw-copiar" aria-label="Copiar token"
-          onClick={() => copiar(k.api_key).then(() => toast('Token copiado')).catch(() => toast('No se pudo copiar', 'error'))}>
+        <button type="button" className="apigw-copiar" aria-label="Copiar token" disabled={cargando}
+          onClick={() => (completa ? Promise.resolve(completa) : pedirClave()).then(copiar).then(() => toast('Token copiado')).catch(() => toast('No se pudo copiar', 'error'))}>
           <Copy size={15} /> Copiar
         </button>
       </div>
