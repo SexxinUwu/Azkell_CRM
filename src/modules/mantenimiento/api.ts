@@ -129,6 +129,12 @@ export function otFecha(o: OrdenTrabajo): string {
   return f ? String(f).slice(0, 10) : '—';
 }
 
+/** "2026-12-01T13:05:00.000Z" o "2026-12-01 13:05:00" → "01/12/2026 13:05" (se lee tal cual: sin conversión de zona horaria) */
+export function fechaHoraOT(v: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(v ?? ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : '—';
+}
+
 export type AccionOT = 'iniciar' | 'pausar' | 'reanudar' | 'cerrar' | 'anular' | 'reactivar';
 
 export function accionesDisponibles(estado: string): AccionOT[] {

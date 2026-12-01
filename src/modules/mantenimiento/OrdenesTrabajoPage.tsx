@@ -23,7 +23,7 @@ import { useAuth } from '../../core/auth/AuthProvider';
 import { MOBILE_QUERY, useMediaQuery } from '../../core/lib/useMediaQuery';
 import { CerrarOTSheet, PausarOTSheet } from './OTAcciones';
 import { haptic } from '../../core/lib/haptics';
-import { ejecutarAccionOT, eliminarOT, otDetalles, otFecha, otId, otTipo, useOrdenesTrabajoData, type AccionOT, type DetallesOT, type OrdenTrabajo } from './api';
+import { ejecutarAccionOT, eliminarOT, fechaHoraOT, otDetalles, otFecha, otId, otTipo, useOrdenesTrabajoData, type AccionOT, type DetallesOT, type OrdenTrabajo } from './api';
 import { ETIQUETA_ACCION, OTDetalle } from './OTDetalle';
 import { exportarReportesOT } from './exportarOT';
 import { abrirPdfReportesOT } from './exportarPDFOT';
@@ -36,18 +36,23 @@ const usuarioCreacion = (v: string | null | undefined) => {
   return !t || t.toLowerCase() === 'sistema' ? <span style={{ color: 'var(--label-2)' }}>Sin registro</span> : t;
 };
 
+/** Una OT tiene fecha y usuario de cierre solo cuando ya está cerrada */
+const cerrada = (o: { estado: string }) => ['Finalizado', 'Cerrada'].includes(o.estado);
+
 const COLUMNAS_OT: Array<ColumnaTabla & { fija?: boolean }> = [
   { id: 'acciones', titulo: 'Acciones', ancho: 196, minimo: 196, alinear: 'center', fija: true },
   { id: 'ot', titulo: 'N° OT', ancho: 112, minimo: 90, fija: true },
-  { id: 'fecha', titulo: 'Fecha', ancho: 96, minimo: 84 },
+  { id: 'fecha', titulo: 'Fecha de creación', ancho: 140, minimo: 120 },
+  { id: 'creador', titulo: 'Usuario de creación', ancho: 200, minimo: 120 },
   { id: 'placa', titulo: 'Placa', ancho: 112, minimo: 104 },
   { id: 'km', titulo: 'Kilometraje', ancho: 104, minimo: 84, alinear: 'right' },
   { id: 'tipo', titulo: 'Tipo / Sub tipo', ancho: 190, minimo: 100 },
   { id: 'supervisor', titulo: 'Supervisor', ancho: 190, minimo: 100 },
-  { id: 'rampa', titulo: 'Estado de rampa', ancho: 110, minimo: 84 },
+  { id: 'rampa', titulo: 'Estado de rampa', ancho: 150, minimo: 100 },
   { id: 'motivo', titulo: 'Motivo de ingreso', ancho: 260, minimo: 120 },
   { id: 'costo', titulo: 'Costo total', ancho: 104, minimo: 84, alinear: 'right' },
-  { id: 'creador', titulo: 'Usuario de creación', ancho: 200, minimo: 120 },
+  { id: 'cierre', titulo: 'Fecha de cierre', ancho: 140, minimo: 120 },
+  { id: 'cierrepor', titulo: 'Usuario de cierre', ancho: 200, minimo: 120 },
   { id: 'ver', titulo: 'Ver', ancho: 48, minimo: 44, alinear: 'center', fija: true },
 ];
 const CLAVE_COLS_OT = 'fleet_ot_columnas_ocultas';
@@ -470,15 +475,17 @@ export function OrdenesTrabajoPage() {
                     const celdas: Record<string, React.ReactNode> = {
                       acciones: <Celda key="acciones" alinear="center"><span className="otl-acciones" onClick={e => e.stopPropagation()}><AccionesFila estado={o.estado} disabled={ejecutando} onAccion={a => abrirAccion(a, o)} /></span></Celda>,
                       ot: <Celda key="ot" mono className="otl-celda-ot">{otId(o)}{o.reporte_desvinculado && <> <Badge tone="amber">Reporte desvinculado</Badge></>}</Celda>,
-                      fecha: <Celda key="fecha" mono className="otl-celda-fecha">{otFecha(o)}</Celda>,
+                      fecha: <Celda key="fecha" mono className="otl-celda-fecha">{fechaHoraOT(o.fecha_ingreso || o.creado_en || o.created_at)}</Celda>,
                       placa: <Celda key="placa">{o.placa ? <LicensePlate plate={o.placa} size="sm" /> : '—'}</Celda>,
                       km: <Celda key="km" mono alinear="right">{kmOHoras(det)}</Celda>,
                       tipo: <Celda key="tipo" className="otl-celda-tipo">{otTipo(o)}</Celda>,
                       supervisor: <Celda key="supervisor">{String(det.supervisor ?? o.supervisor ?? '—')}</Celda>,
-                      rampa: <Celda key="rampa">{String(o.situacion ?? '—')}</Celda>,
+                      rampa: <Celda key="rampa">{o.id_rampa == null || String(o.id_rampa).trim() === '' ? <span style={{ color: 'var(--label-2)' }}>Sin rampa asignada</span> : String(o.situacion || 'Sin estado')}</Celda>,
                       motivo: <Celda key="motivo" className="otl-celda-motivo">{obs || '—'}</Celda>,
                       costo: <Celda key="costo" mono alinear="right" className="otl-celda-costo">{formatSoles(Number(o.costo_total_pen ?? o.costo_total ?? 0) || 0)}</Celda>,
                       creador: <Celda key="creador">{usuarioCreacion(o.creado_por)}</Celda>,
+                      cierre: <Celda key="cierre" mono className="otl-celda-fecha">{cerrada(o) ? fechaHoraOT(o.fecha_hora_salida) : '—'}</Celda>,
+                      cierrepor: <Celda key="cierrepor">{cerrada(o) ? usuarioCreacion(o.cerrado_por) : '—'}</Celda>,
                       ver: <Celda key="ver" alinear="center"><button type="button" className="otl-ver" aria-label={`Ver ${otId(o)}`} title="Ver OT" onClick={e => { e.stopPropagation(); haptic('selection'); setSeleccionada(o); }}><Eye size={16} /></button></Celda>,
                     };
                     return (
