@@ -1,0 +1,96 @@
+/* Detalle del artículo (inventario) con diseño editorial: sin casillas.
+   Identidad arriba, tres cifras grandes separadas por líneas y datos en filas finas. */
+.art { display: flex; flex-direction: column; gap: var(--s-4); padding-bottom: var(--s-6, 1.5rem); min-width: 0; }
+
+/* ─── Identidad ─── */
+.art-hero { display: flex; align-items: flex-start; gap: var(--s-4); min-width: 0; animation: art-entra 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.art-hero__foto {
+  flex-shrink: 0; width: 112px; height: 112px; border-radius: 16px; overflow: hidden;
+  display: grid; place-items: center; color: var(--label-3); background: var(--fill-subtle);
+}
+.art-hero__foto a { display: block; width: 100%; height: 100%; }
+.art-hero__foto img { width: 100%; height: 100%; object-fit: cover; transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1); }
+@media (hover: hover) { .art-hero__foto a:hover img { transform: scale(1.05); } }
+.art-hero__texto { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; padding-top: 2px; }
+.art-hero__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 0.75rem; color: var(--label-3); }
+.art-hero__meta > span:not(.art-mono)::first-letter { text-transform: uppercase; }
+.art-mono { font-family: var(--font-mono); }
+.art-hero__inactivo { color: var(--red-ink); font-weight: 600; }
+.art-hero__titulo { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 1.18; letter-spacing: -0.025em; color: var(--label); overflow-wrap: anywhere; }
+.art-hero__sub { margin: 0; font-size: 0.875rem; color: var(--label-2); }
+
+.art-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.art-nota { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--label-2); white-space: pre-wrap; }
+
+/* ─── Cifras: stock, costo y valor ─── */
+.art-cifras {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--separator); border-bottom: 1px solid var(--separator);
+  animation: art-entra 380ms 60ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.art-cifra { display: flex; flex-direction: column; gap: 4px; padding: var(--s-4) var(--s-4) var(--s-4) 0; min-width: 0; }
+.art-cifra + .art-cifra { padding-left: var(--s-4); border-left: 1px solid var(--separator); }
+.art-cifra__etq { font-size: 0.75rem; color: var(--label-3); }
+.art-cifra__valor {
+  font-size: 1.75rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em;
+  color: var(--label); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.art-cifra__valor small { font-size: 0.875rem; letter-spacing: 0; font-weight: 500; color: var(--label-2); }
+.art-cifra__pie { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--label-2); }
+.art-cifra__pie i { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--green-ink); }
+.art-cifra--warning .art-cifra__pie { color: var(--amber-ink); }
+.art-cifra--warning .art-cifra__pie i { background: var(--amber-ink); }
+.art-cifra--critical .art-cifra__valor { color: var(--red-ink); }
+.art-cifra--critical .art-cifra__pie { color: var(--red-ink); }
+.art-cifra--critical .art-cifra__pie i { background: var(--red-ink); }
+.art-cifra--inactivo .art-cifra__pie i { background: var(--label-3); }
+.art-cifra__barra { display: block; height: 3px; margin-top: 4px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+.art-cifra__barra span { display: block; height: 100%; border-radius: inherit; background: var(--green-ink); transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1); }
+.art-cifra--warning .art-cifra__barra span { background: var(--amber-ink); }
+.art-cifra--critical .art-cifra__barra span { background: var(--red-ink); }
+
+/* ─── Pestañas ─── */
+.art-pestanas { display: flex; gap: var(--s-4); border-bottom: 1px solid var(--separator); margin-top: var(--s-2); }
+.art-pestana {
+  position: relative; padding: 8px 0 10px; border: none; background: none; cursor: pointer;
+  font: inherit; font-size: 0.9375rem; font-weight: 500; color: var(--label-2); transition: color 180ms ease;
+}
+.art-pestana:hover { color: var(--label); }
+.art-pestana--activa { color: var(--label); font-weight: 600; }
+.art-pestana--activa::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+.art-panel { display: flex; flex-direction: column; gap: var(--s-5, 1.25rem); min-width: 0; animation: art-entra 260ms ease both; }
+.art-vacio { margin: 0; font-size: 0.875rem; color: var(--label-2); }
+
+/* ─── Datos en filas: etiqueta a la izquierda, valor a la derecha ─── */
+.art-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-6, 2rem); margin: 0; }
+.art-dato {
+  display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-3);
+  padding: 11px 0; border-bottom: 0.5px solid var(--separator); min-width: 0;
+}
+.art-dato dt { font-size: 0.8125rem; color: var(--label-2); white-space: nowrap; }
+.art-dato dd { margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--label); text-align: right; overflow-wrap: anywhere; min-width: 0; }
+
+.art-seccion { display: flex; flex-direction: column; gap: var(--s-2); }
+.art-seccion__titulo { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--label-2); }
+.art-homologado { margin: 0; font-size: 0.875rem; color: var(--label); }
+.art-barras { align-self: flex-start; padding: 10px 14px; border-radius: 10px; background: #fff; }
+.art-barras__svg { display: block; max-width: 100%; height: auto; }
+
+@keyframes art-entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ─── Teléfono ─── */
+@media (max-width: 640px) {
+  .art-hero { gap: var(--s-3); }
+  .art-hero__foto { width: 76px; height: 76px; border-radius: 12px; }
+  .art-hero__titulo { font-size: 1.1875rem; }
+  .art-cifras { grid-template-columns: 1fr 1fr; }
+  .art-cifra:first-child { grid-column: 1 / -1; padding-right: 0; border-bottom: 1px solid var(--separator); }
+  .art-cifra:nth-child(2) { padding-left: 0; border-left: none; }
+  .art-cifra__valor { font-size: 1.375rem; }
+  .art-datos { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .art-hero, .art-cifras, .art-panel { animation: none; }
+  .art-cifra__barra span, .art-hero__foto img { transition: none; }
+}
