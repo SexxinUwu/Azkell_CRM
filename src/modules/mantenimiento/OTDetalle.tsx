@@ -728,15 +728,32 @@ export function OTDetalle({ ot, onVolver, puedeEditar, puedeEliminar, onAccion, 
 
           <div>
             <p className="tarjeta__grupo-titulo">Línea de Tiempo</p>
-            {!tiempos.iniciado ? (
-              <p className="t-footnote c-secondary">La OT aún no tiene inicio de trabajo.</p>
-            ) : (
-              <ol className="ot-timeline">
+            <ol className="ot-timeline">
+              <li className="ot-timeline__item">
+                <span className="ot-timeline__punto" aria-hidden />
+                <div className="ot-timeline__cuerpo">
+                  <span className="ot-timeline__titulo">OT creada</span>
+                  <span className="ot-timeline__sub">
+                    {fechaCorta(ot.created_at || ot.creado_en || ot.fecha_ingreso)}
+                    {' · '}{ot.creado_por && ot.creado_por.trim().toLowerCase() !== 'sistema' ? nombrePersona(ot.creado_por) : 'Sin registro de usuario'}
+                  </span>
+                </div>
+              </li>
+              {!tiempos.iniciado ? (
+                <li className="ot-timeline__item">
+                  <span className="ot-timeline__punto" aria-hidden />
+                  <div className="ot-timeline__cuerpo">
+                    <span className="ot-timeline__titulo">Sin inicio de trabajo</span>
+                    <span className="ot-timeline__sub">La OT aún no se inicia</span>
+                  </div>
+                </li>
+              ) : (
+                <>
                 <li className="ot-timeline__item ot-timeline__item--inicio">
                   <span className="ot-timeline__punto" aria-hidden />
                   <div className="ot-timeline__cuerpo">
                     <span className="ot-timeline__titulo">Inicio de Trabajo</span>
-                    <span className="ot-timeline__sub">{fechaCorta(ot.fecha_inicio_ot)}{ot.iniciado_por ? ` · ${nombrePersona(ot.iniciado_por)}` : ''}</span>
+                    <span className="ot-timeline__sub">{fechaCorta(ot.fecha_inicio_ot)}{` · ${ot.iniciado_por ? nombrePersona(ot.iniciado_por) : 'Sin registro de usuario'}`}</span>
                   </div>
                 </li>
                 {pausas.map(p => (
@@ -745,7 +762,7 @@ export function OTDetalle({ ot, onVolver, puedeEditar, puedeEliminar, onAccion, 
                     <div className="ot-timeline__cuerpo">
                       <span className="ot-timeline__titulo">Pausa {p.n} · {p.motivo}</span>
                       <span className="ot-timeline__sub">
-                        {fechaCorta(p.inicio)} → {p.fin ? fechaCorta(p.fin) : 'en curso'}{p.por ? ` · ${p.por}` : ''}
+                        {fechaCorta(p.inicio)} → {p.fin ? fechaCorta(p.fin) : 'en curso'}{` · ${p.por || 'Sin registro de usuario'}`}
                       </span>
                     </div>
                     <DuracionPausa pausa={p} ahora={ahora} />
@@ -756,7 +773,7 @@ export function OTDetalle({ ot, onVolver, puedeEditar, puedeEliminar, onAccion, 
                     <span className="ot-timeline__punto" aria-hidden />
                     <div className="ot-timeline__cuerpo">
                       <span className="ot-timeline__titulo">Salida de la Unidad</span>
-                      <span className="ot-timeline__sub">{fechaCorta(ot.fecha_hora_salida)}{ot.cerrado_por ? ` · ${nombrePersona(ot.cerrado_por)}` : ''}</span>
+                      <span className="ot-timeline__sub">{fechaCorta(ot.fecha_hora_salida)}{` · ${ot.cerrado_por ? nombrePersona(ot.cerrado_por) : 'Sin registro de usuario'}`}</span>
                     </div>
                   </li>
                 ) : (
@@ -768,8 +785,9 @@ export function OTDetalle({ ot, onVolver, puedeEditar, puedeEliminar, onAccion, 
                     </div>
                   </li>
                 )}
-              </ol>
-            )}
+                </>
+              )}
+            </ol>
           </div>
         </>
       )}

@@ -929,7 +929,8 @@ module.exports = function (db, broadcast, logAudit) {
     const handleGenerarOTs = (req, res) => {
         const tdb = getDb(req);
         const idReporte = req.params.id || req.body.id_reporte;
-        const { ots, id_rampa, fecha_ingreso, fecha_salida, observaciones_generales, creado_por } = req.body;
+        const { ots, id_rampa, fecha_ingreso, fecha_salida, observaciones_generales } = req.body;
+        const creado_por = (req.user && (req.user.nombre || req.user.correo)) || req.body.creado_por || null;
         // ots es un array: [{ unidad: 'Tracto', placa: 'ABC-123', tipo_ot: 'Correctivo', subtipo_ot: 'Motor', supervisor: 'HECTOR', tecnicos: ['Juan'] }]
 
         if (!Array.isArray(ots) || ots.length === 0) {
