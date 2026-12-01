@@ -100,6 +100,24 @@ export function AppShell() {
   useEffect(() => { if (modoFoco) setMenuFijo(false); }, [location.pathname, modoFoco]);
   const opcionesPaleta: OpcionPaleta[] = sections.flatMap(s => aplanarOpciones(s.items, s.title));
   const favoritosItems = favoritos.map(k => opcionesPaleta.find(o => o.key === k)).filter((o): o is OpcionPaleta => !!o && !!o.to);
+  // Últimas pantallas abiertas (para "Seguir donde lo dejaste" del Inicio): por usuario, en este navegador
+  useEffect(() => {
+    const p = location.pathname;
+    if (p === '/' || p === '/perfil') return;
+    const o = opcionesPaleta.filter(x => x.to && x.to !== '/' && (p === x.to || p.startsWith(x.to + '/'))).sort((a, b) => (b.to?.length ?? 0) - (a.to?.length ?? 0))[0];
+    if (!o) return;
+    try {
+      const clave = `fleet_recientes_${claveUsuario}`;
+      const antes: string[] = JSON.parse(localStorage.getItem(clave) ?? '[]');
+      localStorage.setItem(clave, JSON.stringify([o.key, ...antes.filter(k => k !== o.key)].slice(0, 8)));
+    } catch { /* sin almacenamiento: no se guarda */ }
+  }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  // El buscador del Inicio abre la misma paleta Ctrl+K
+  useEffect(() => {
+    const abrir = () => setPaletaAbierta(true);
+    window.addEventListener('fleet:abrir-paleta', abrir);
+    return () => window.removeEventListener('fleet:abrir-paleta', abrir);
+  }, []);
   function alternarFavorito(key: string) {
     setFavoritos(prev => {
       const nx = prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key].slice(-5);

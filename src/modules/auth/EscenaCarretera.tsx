@@ -127,8 +127,11 @@ const CRESTA_LEJOS = silueta(quebrar(LEJOS, 11, 22));
 const CRESTA_MEDIO = silueta(quebrar(MEDIO, 23, 18));
 
 interface Props {
-  /** 'parado' en el login (en marcha, en su sitio); 'sale' en la bienvenida: arranca y cruza la pantalla */
-  camion?: 'parado' | 'sale' | null;
+  /** 'parado' en el login (en marcha, en su sitio); 'sale' en la bienvenida: arranca y cruza la pantalla;
+      'llega' en el Inicio: entra desde la izquierda, frena y se estaciona */
+  camion?: 'parado' | 'sale' | 'llega' | null;
+  /** 'banda': franja baja dentro de una página (Inicio), con el paisaje quieto; por defecto ocupa la pantalla */
+  variante?: 'pantalla' | 'banda';
   /** Con la contraseña escrita el camión enciende las luces */
   encendido?: boolean;
   /** Mientras se verifica la contraseña, el motor acelera (respuesta inmediata al clic) */
@@ -146,7 +149,7 @@ function marcaDe(empresa?: string): 'marsisa' | 'azkell' {
   return /marsisa/i.test(nombre || host) ? 'marsisa' : 'azkell';
 }
 
-export function EscenaCarretera({ camion = null, encendido = false, arrancando = false, fijo = false, empresa }: Props) {
+export function EscenaCarretera({ camion = null, encendido = false, arrancando = false, fijo = false, empresa, variante = 'pantalla' }: Props) {
   const { fase, min } = useHoraLima();
   const astro = useMemo(() => posicionAstro(min, fase), [min, fase]);
   // La luz llega a las laderas desde el lado donde está el sol o la luna (de arriba a la izquierda o a la derecha)
@@ -157,7 +160,7 @@ export function EscenaCarretera({ camion = null, encendido = false, arrancando =
   const [desfase] = useState(() => `-${Date.now() % 1_000_000}ms`);
 
   return (
-    <div className={`escena escena--${fase}${fijo ? ' escena--fija' : ''}`} style={{ ['--desfase' as string]: desfase }} aria-hidden>
+    <div className={`escena escena--${fase}${fijo ? ' escena--fija' : ''}${variante === 'banda' ? ' escena--banda' : ''}`} style={{ ['--desfase' as string]: desfase }} aria-hidden>
       <div className="escena__cielo" />
       <div className="escena__horizonte" />
 
@@ -303,14 +306,18 @@ function Rueda({ cx }: { cx: number }) {
 
 const RUEDAS = [58, 94, 314, 350, 411];
 
-function Camion({ estado, luces, arrancando, fijo, marca }: { estado: 'parado' | 'sale'; luces: boolean; arrancando?: boolean; fijo: boolean; marca: 'marsisa' | 'azkell' }) {
+function Camion({ estado, luces, arrancando, fijo, marca }: { estado: 'parado' | 'sale' | 'llega'; luces: boolean; arrancando?: boolean; fijo: boolean; marca: 'marsisa' | 'azkell' }) {
   const sale = estado === 'sale';
+  const llega = estado === 'llega';
+  // Al llegar, las ruedas giran mientras entra y se detienen cuando frena del todo
+  const [estacionado, setEstacionado] = useState(!llega || fijo);
   return (
     <motion.div
-      className={`camion camion--${marca}${luces ? ' camion--luces' : ''}${sale ? ' camion--sale' : ''}${arrancando ? ' camion--arranca' : ''}`}
-      initial={{ x: 0 }}
+      className={`camion camion--${marca}${luces ? ' camion--luces' : ''}${sale ? ' camion--sale' : ''}${arrancando ? ' camion--arranca' : ''}${llega ? (estacionado ? ' camion--estacionado' : ' camion--llegando') : ''}`}
+      initial={{ x: llega && !fijo ? '-85vw' : 0 }}
       animate={{ x: sale && !fijo ? '125vw' : 0 }}
-      transition={sale ? { duration: 1.1, ease: [0.45, 0, 0.75, 0.4] } : { duration: 0 }}
+      transition={sale ? { duration: 1.1, ease: [0.45, 0, 0.75, 0.4] } : llega ? { duration: 1.7, ease: [0.16, 1, 0.3, 1] } : { duration: 0 }}
+      onAnimationComplete={() => { if (llega) setEstacionado(true); }}
     >
       <span className="camion__charco" />
       <svg viewBox="0 0 470 140" className="camion__svg">
