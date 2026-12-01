@@ -120,6 +120,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clear]);
 
   const login = useCallback(async (email: string, password: string, _remember?: boolean, codigo?: string) => {
+    // El nombre de la empresa (ruta pública) se pide a la vez que el login, no después: un viaje menos
+    const empresaP = empresaActual();
     const res = await api<LoginResponse>('/login', { method: 'POST', body: { correo: email, password, totp_code: codigo } });
     // La API actual responde 200 con exito:false ante datos incorrectos
     if (res.requiere2fa) throw new Requiere2FA(res.mensaje);
@@ -136,7 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem('fleet_permisos', typeof res.permisos === 'string' ? res.permisos : JSON.stringify(res.permisos ?? {}));
       localStorage.setItem('fleet_ultimo_acceso', String(Date.now()));
     } catch { /* sin almacenamiento */ }
-    const companyName = await empresaActual();
+    const companyName = await empresaP;
     const user: SessionUser = { name: res.nombre ?? '', email, roleName: res.rol ?? '', companyName, debeCambiarClave: !!res.debe_cambiar_password };
     guardar({ user, permissions: permisosDesdeMatriz(res.permisos, res.rol, email) });
     return user;

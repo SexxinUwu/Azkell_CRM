@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { startTransition, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/react';
 import { ArrowRight, Check, CircleAlert } from 'lucide-react';
@@ -11,8 +11,9 @@ import { BrandMark } from '../../core/layout/BrandMark';
 import { firstName } from '../../core/lib/format';
 import { haptic } from '../../core/lib/haptics';
 import { spring, springSnappy } from '../../core/lib/motion';
-import { startWelcome } from './welcome';
+import { cancelWelcome, confirmWelcome, startWelcome } from './welcome';
 import { MOTIVO_SALIDA } from '../../core/auth/Inactividad';
+import { EscenaCarretera, MOMENTO, saludoDe, useHoraLima } from './EscenaCarretera';
 import './login.css';
 
 // "Recuérdame" guarda en este dispositivo quién ingresó (nunca la contraseña)
@@ -50,6 +51,8 @@ export function LoginPage() {
   const [codigo, setCodigo] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
   const welcomeName = useRef('');
+  const salio = useRef(false);
+  const { fase, hora, min } = useHoraLima();
   // Si la sesión se cerró sola (inactividad), se explica una vez
   const [porInactividad] = useState(() => {
     try { const m = sessionStorage.getItem(MOTIVO_SALIDA); sessionStorage.removeItem(MOTIVO_SALIDA); return m === 'inactividad'; } catch { return false; }
@@ -58,7 +61,11 @@ export function LoginPage() {
   const [empresa, setEmpresa] = useState(() => nombreEmpresa(localStorage.getItem('fleet_empresa_nombre') ?? ''));
   useEffect(() => {
     api<{ empresa_nombre?: string }>('/configuracion')
-      .then(e => setEmpresa(nombreEmpresa(e.empresa_nombre ?? '')))
+      .then(e => {
+        setEmpresa(nombreEmpresa(e.empresa_nombre ?? ''));
+        // La bienvenida pinta el camión con los mismos colores de la empresa
+        try { localStorage.setItem('fleet_empresa_nombre', e.empresa_nombre ?? ''); } catch { /* nada */ }
+      })
       .catch(() => { /* se queda con el guardado */ });
   }, []);
 
@@ -71,6 +78,13 @@ export function LoginPage() {
     if (!email || !password || loading || phase !== 'idle') return;
     setError(null);
     setLoading(true);
+    // La animación arranca en el mismo clic, sin esperar al servidor (salvo el paso del código 2FA)
+    const optimista = !paso2fa;
+    if (optimista) {
+      const r = cardRef.current!.getBoundingClientRect();
+      const mismo = remembered && remembered.email.toLowerCase() === email.trim().toLowerCase();
+      startWelcome({ x: r.left, y: r.top, width: r.width, height: r.height }, mismo ? remembered.name : '', 'esperando');
+    }
     try {
       const user = await login(email.trim(), password, remember, paso2fa ? codigo.replace(/\s/g, '') : undefined);
       try {
@@ -80,7 +94,14 @@ export function LoginPage() {
       welcomeName.current = firstName(user.name);
       setPhase('success');
       setLoading(false);
+      if (optimista) {
+        salio.current = true;
+        confirmWelcome(welcomeName.current);
+        // La pantalla principal se monta debajo sin frenar la bienvenida
+        startTransition(() => navigate(from, { replace: true }));
+      } else handleLeft();
     } catch (err) {
+      if (optimista) cancelWelcome();
       setLoading(false);
       if (err instanceof Requiere2FA) { setPaso2fa(true); setCodigo(''); }
       setError(errorMessage(err));
@@ -93,12 +114,14 @@ export function LoginPage() {
     }
   }
 
-  // El contenido se desvanece; la tarjeta vacía pasa a la bienvenida, que la convierte en el ícono
+  // La tarjeta pasa a la bienvenida, que la convierte en el ícono mientras el camión arranca
   function handleLeft() {
-    if (phase !== 'success') return;
+    if (salio.current) return;
+    salio.current = true;
     const r = cardRef.current!.getBoundingClientRect();
     startWelcome({ x: r.left, y: r.top, width: r.width, height: r.height }, welcomeName.current);
-    navigate(from, { replace: true });
+    // La pantalla principal se monta debajo sin frenar la bienvenida
+    startTransition(() => navigate(from, { replace: true }));
   }
 
   function forgetMe() {
@@ -112,9 +135,9 @@ export function LoginPage() {
   const leaving = phase === 'success';
 
   return (
-    <div className="login login-backdrop">
-      <span className="login__glow login__glow--a" aria-hidden />
-      <span className="login__glow login__glow--b" aria-hidden />
+    <div className="login login-backdrop login--carretera">
+      {/* Al entrar, la bienvenida toma este mismo fondo y ahí el camión arranca y cruza la pantalla */}
+      <EscenaCarretera camion="parado" encendido={!!email && !!password} arrancando={loading} fijo={!!reduce} empresa={empresa} />
 
       <motion.div
         ref={cardRef}
@@ -125,15 +148,15 @@ export function LoginPage() {
       >
         <motion.div
           className="login__content"
-          animate={leaving ? { opacity: 0, scale: 0.97, filter: 'blur(6px)' } : { opacity: 1, scale: 1, filter: 'blur(0px)' }}
-          transition={{ duration: leaving ? 0.2 : 0 }}
-          onAnimationComplete={handleLeft}
+          animate={leaving ? { opacity: 0, scale: 0.97 } : { opacity: 1, scale: 1 }}
+          transition={{ duration: leaving ? 0.16 : 0 }}
         >
           <BrandMark size={60} />
+          <span className="login__momento">{hora} · {MOMENTO[fase]}</span>
           <AnimatePresence mode="wait" initial={false}>
             {remembered ? (
               <motion.div key="back" className="login__heading" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={springSnappy}>
-                <h1 className="t-title1">Hola de nuevo, {remembered.name}</h1>
+                <h1 className="t-title1">{saludoDe(min)}, {remembered.name}</h1>
                 <p className="login__subtitle">
                   {remembered.email} · <button type="button" className="login__link" onClick={forgetMe}>¿No eres tú?</button>
                 </p>
