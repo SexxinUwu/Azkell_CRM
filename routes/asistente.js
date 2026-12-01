@@ -7,6 +7,7 @@ const { detectReport } = require('./asistente-intents');
 const { REPORTS, availableReports, buildReport, resolveRange, todayForPrompt, filtrosPlaca, filtrosPlacasDelMensaje, tituloReporte, tienePermiso } = require('./asistente-reports');
 const { declaracionesDisponibles, ejecutarConsulta } = require('./asistente-consultas');
 const { registrarUso } = require('../services/asistente_uso');
+const voz = require('../services/voz_piper');
 
 const MODELS = (process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash')
   .split(',').map(m => m.trim()).filter(Boolean);
@@ -360,6 +361,20 @@ module.exports = function (db) {
 
   router.get('/estado', (req, res) => {
     res.json({ enabled: asistenteEnabled() });
+  });
+
+  // Voz del servidor (Piper): el navegador pregunta si existe y, si sí, pide el audio de cada respuesta
+  router.get('/voz/estado', (req, res) => {
+    res.json({ disponible: voz.disponible() });
+  });
+
+  router.post('/voz', async (req, res) => {
+    try {
+      const wav = await voz.sintetizar(req.body && req.body.texto);
+      res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'private, max-age=3600' }).send(wav);
+    } catch (err) {
+      res.status(err.status || 500).json({ error: err.message || 'No se pudo generar la voz.' });
+    }
   });
 
   router.post('/mensajes', async (req, res) => {

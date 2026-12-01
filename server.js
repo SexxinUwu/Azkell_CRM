@@ -5480,6 +5480,7 @@ app.use('/api/fallas', require('./routes/fallas')(db));
 app.use('/api/nav', require('./routes/nav-indicadores')(db));
 app.use('/api/2fa', require('./routes/auth2fa')(db));
 app.use('/api/asistente', require('./routes/asistente')(db));
+require('./services/voz_piper').precalentar(); // voz del asistente lista desde el arranque
 
 // Módulo Órdenes de Compra y Aprobación Móvil vía WhatsApp (Magic Link)
 app.get('/aprobaciones/oc', (req, res) => {

@@ -84,7 +84,7 @@ Mapa de lugares propio: `services/lugares_mapa.js` sirve `/mapa-lugares/z/x/y.pb
 - `routes/asistente-intents.js`: pedidos de reporte sin IA. Solo disparan un archivo si piden Excel, PDF, reporte o listado.
 - `routes/asistente-reports.js`: genera los reportes.
 - `routes/asistente-knowledge.js`: conocimiento del sistema que recibe Gemini. Actualizarlo cuando cambie una pantalla.
-- Voz: `src/modules/asistente/voz.ts` (dictado y lectura con las voces del navegador).
+- Voz: `src/modules/asistente/voz.ts` (dictado con el navegador; lectura con la voz natural del servidor y, si falla, con las voces del navegador). La voz del servidor es Piper (`services/voz_piper.js`, `POST /api/asistente/voz`), instalada en `/opt/piper` desde el Dockerfile con la voz `es_MX-claude-high`; `PIPER_BIN` y `PIPER_VOZ` la ubican.
 
 ## 9. Frontend React
 
