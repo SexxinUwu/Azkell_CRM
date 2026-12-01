@@ -13,8 +13,8 @@
 }
 
 .cc-kpi-card {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
+    background: var(--surface);
+    border: 1px solid var(--separator, rgba(128, 128, 128, 0.2));
     border-radius: 12px;
     padding: 0.9rem 1.1rem;
     display: flex;
@@ -66,8 +66,8 @@
 .cc-bs button { margin: 0; font-family: inherit; font-size: inherit; line-height: inherit; }
 
 .cc-bs .small { font-size: .875em; }
-.cc-bs .text-muted { color: rgba(33, 37, 41, 0.75) !important; }
-.cc-bs .text-dark { color: #212529 !important; }
+.cc-bs .text-muted { color: var(--label-2) !important; }
+.cc-bs .text-dark { color: var(--label) !important; }
 .cc-bs .text-primary { color: #0d6efd !important; }
 .cc-bs .fs-6 { font-size: 1rem !important; }
 .cc-bs .fw-semibold { font-weight: 600 !important; }
@@ -102,25 +102,13 @@
     top: -1px;
 }
 
-/* ── Pestañas (nav-pills) ── */
-.cc-bs .nav {
-    display: flex;
-    flex-wrap: wrap;
-    padding-left: 0;
-    margin-bottom: 0;
-    list-style: none;
-}
-.cc-bs .nav-item { list-style: none; }
-.cc-bs .nav-link {
-    display: block;
-    padding: .5rem 1rem;
-    font-size: inherit;
-    color: #0d6efd;
-    text-decoration: none;
-    background: 0 0;
-    border: 0;
-    border-radius: .375rem;
-    transition: color .15s ease-in-out, background-color .15s ease-in-out, border-color .15s ease-in-out;
-}
-.cc-bs .nav-link:focus-visible { outline: 0; box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .25); }
-.cc-bs .nav-link.active { color: #fff; background-color: #0d6efd; }
+/* ── Selector de vista (control segmentado) ── */
+.cc-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--fill); align-self: flex-start; margin: 0 var(--s-2); }
+.cc-seg__op { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 0; border-radius: 9px; background: transparent; color: var(--label-2); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.cc-seg__op:hover { color: var(--label); }
+.cc-seg__op--on { background: var(--surface); color: var(--accent-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+
+/* ── Celdas de las tablas ── */
+.cc-codigo { font-family: var(--font-mono); font-weight: 700; color: var(--accent); }
+.cc-nombre { font-weight: 600; }
+.cc-tenue { color: var(--label-2); }

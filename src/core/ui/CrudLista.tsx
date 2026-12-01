@@ -71,7 +71,7 @@ export interface CrudListaProps<T> {
   arriba?: ReactNode;
   mensajeVacio?: string;
   /** Vista en tabla (en lugar de tarjetas): columnas y celdas de cada fila. Las acciones pasan a iconos con su nombre al pasar el mouse. */
-  tabla?: { id: string; columnas: ColumnaTabla[]; celdas: (t: T) => ReactNode[] };
+  tabla?: { id: string; columnas: ColumnaTabla[]; celdas: (t: T) => ReactNode[]; className?: string };
 }
 
 const TONO_FILA = { green: 'var(--green-ink)', amber: 'var(--amber-ink)', red: 'var(--red-ink)', blue: 'var(--accent-ink)', neutral: 'var(--label-2)' };
@@ -146,7 +146,7 @@ export function CrudLista<T>(p: CrudListaProps<T>) {
                 : p.mensajeVacio ?? (p.crear ? <>Crea el primero con <strong>Nuevo</strong>.</> : 'Aún no hay registros.')}
             </EmptyState>
           ) : p.tabla ? (
-            <TablaRedimensionable id={p.tabla.id} columnas={p.tabla.columnas} ariaLabel={p.titulo}>
+            <TablaRedimensionable id={p.tabla.id} columnas={p.tabla.columnas} ariaLabel={p.titulo} className={p.tabla.className}>
               {visibles.map(t => (
                 <tr key={String(p.idDe(t))} className={p.editar ? 'tabla-redim__fila--click' : undefined}
                   onClick={p.editar ? () => { haptic('selection'); setEditando({ item: t }); } : undefined}>
