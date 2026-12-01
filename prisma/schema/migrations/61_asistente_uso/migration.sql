@@ -1,0 +1,46 @@
+-- Registro de uso del asistente de IA (2026-12-01). Aditiva e idempotente.
+-- Una fila por cada interacción con el asistente (chat, reporte pedido por texto, lectura de SUNARP, descarga de reporte):
+-- quién preguntó, qué escribió, qué se envió a Gemini, qué respondió, qué herramientas usó (con argumentos y resultado),
+-- qué modelos se intentaron, tokens, costo estimado, tiempos, errores, IP y navegador.
+-- Solo la leen Administrador y Sistemas (Sistema > Uso de la IA).
+
+CREATE TABLE IF NOT EXISTS `asistente_uso` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `creado_en` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `usuario_id` VARCHAR(80) NULL,
+  `usuario_nombre` VARCHAR(150) NULL,
+  `usuario_correo` VARCHAR(150) NULL,
+  `rol` VARCHAR(100) NULL,
+  `origen` VARCHAR(20) NOT NULL DEFAULT 'chat',
+  `pregunta` TEXT NULL,
+  `pregunta_enviada` TEXT NULL,
+  `historial_n` INTEGER NOT NULL DEFAULT 0,
+  `respuesta` MEDIUMTEXT NULL,
+  `estado` VARCHAR(20) NOT NULL DEFAULT 'ok',
+  `categoria` VARCHAR(30) NOT NULL DEFAULT 'duda_sistema',
+  `subcategoria` VARCHAR(200) NULL,
+  `alerta` VARCHAR(400) NULL,
+  `herramientas_json` LONGTEXT NULL,
+  `llamadas_json` LONGTEXT NULL,
+  `modelo` VARCHAR(80) NULL,
+  `rondas` INTEGER NOT NULL DEFAULT 0,
+  `tokens_entrada` INTEGER NOT NULL DEFAULT 0,
+  `tokens_salida` INTEGER NOT NULL DEFAULT 0,
+  `tokens_pensamiento` INTEGER NOT NULL DEFAULT 0,
+  `tokens_total` INTEGER NOT NULL DEFAULT 0,
+  `costo_usd` DECIMAL(12, 6) NOT NULL DEFAULT 0.000000,
+  `duracion_ms` INTEGER NOT NULL DEFAULT 0,
+  `http_status` INTEGER NULL,
+  `error_mensaje` VARCHAR(500) NULL,
+  `reporte_tipo` VARCHAR(40) NULL,
+  `reporte_formato` VARCHAR(10) NULL,
+  `reporte_desde` VARCHAR(12) NULL,
+  `reporte_hasta` VARCHAR(12) NULL,
+  `consultas_dia` INTEGER NULL,
+  `ip` VARCHAR(64) NULL,
+  `user_agent` VARCHAR(300) NULL,
+  PRIMARY KEY (`id`),
+  INDEX `idx_asistente_uso_fecha` (`creado_en`),
+  INDEX `idx_asistente_uso_usuario` (`usuario_id`, `creado_en`),
+  INDEX `idx_asistente_uso_categoria` (`categoria`, `creado_en`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
