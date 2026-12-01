@@ -8,6 +8,7 @@ import { MenuFila } from '../../core/ui/MenuFila';
 import { Badge, EmptyState, Notice } from '../../core/ui/Display';
 import { TextInput } from '../../core/ui/Field';
 import { Combobox } from '../../core/ui/Combobox';
+import { LicensePlate } from '../../core/ui/LicensePlate';
 import { BarraFiltros, GrupoFiltro, HojaFiltros } from '../../core/ui/FiltrosListado';
 import { Celda, TablaRedimensionable, type ColumnaTabla } from '../../core/ui/TablaRedimensionable';
 import { errorMessage } from '../../core/api/client';
@@ -51,14 +52,15 @@ const folio = (r: EntregaVehiculo) => String(r.numero_inventario || r.id);
 const kilometros = (k: unknown) => `${formatQuantity(Number(k) || 0)} km`;
 
 const COLUMNAS: ColumnaTabla[] = [
-  { id: 'inv', titulo: 'N° inventario', ancho: 150 },
-  { id: 'fecha', titulo: 'Fecha', ancho: 120 },
-  { id: 'placa', titulo: 'Placa', ancho: 120 },
-  { id: 'entrega', titulo: 'Quién entrega', ancho: 200 },
-  { id: 'recibe', titulo: 'Quién recibe', ancho: 200 },
-  { id: 'km', titulo: 'Kilometraje', ancho: 130, alinear: 'right' },
-  { id: 'obs', titulo: 'Observaciones', ancho: 260 },
-  { id: 'acc', titulo: '', ancho: 64, minimo: 56, alinear: 'center' },
+  // Cada columna toma el ancho de lo que contiene (la tabla lo mide); estos anchos son el punto de partida
+  { id: 'inv', titulo: 'N° inventario', ancho: 120, minimo: 90 },
+  { id: 'fecha', titulo: 'Fecha', ancho: 96, minimo: 84 },
+  { id: 'placa', titulo: 'Placa', ancho: 112, minimo: 104 },
+  { id: 'entrega', titulo: 'Quién entrega', ancho: 160, minimo: 100 },
+  { id: 'recibe', titulo: 'Quién recibe', ancho: 160, minimo: 100 },
+  { id: 'km', titulo: 'Kilometraje', ancho: 104, minimo: 84, alinear: 'right' },
+  { id: 'obs', titulo: 'Observaciones', ancho: 200, minimo: 120 },
+  { id: 'acc', titulo: '', ancho: 56, minimo: 48, alinear: 'center' },
 ];
 
 /** Listado de actas de la empresa elegida: KPI, búsqueda, tabla (escritorio) o tarjetas (celular) */
@@ -199,7 +201,7 @@ export function CeLista({
             <li key={String(r.id)} className="cep-lista__item">
               <div className="cep-lista__cuerpo">
                 <div className="cep-lista__fila">
-                  <span className="cep-placa">{r.placa || '—'}</span>
+                  {r.placa ? <LicensePlate plate={r.placa} size="sm" /> : <span className="cep-placa">—</span>}
                   <span className="cep-inv">{folio(r)}</span>
                 </div>
                 <span className="cep-lista__titulo">{r.quien_recibe || r.quien_entrega || 'Sin conductor'}</span>
@@ -213,16 +215,16 @@ export function CeLista({
           ))}
         </ul>
       ) : (
-        <TablaRedimensionable id="checklist-entrega" columnas={COLUMNAS} ariaLabel="Actas de entrega de vehículos" altoMax="calc(100dvh - 300px)" className="tabla-sin-barras">
+        <TablaRedimensionable id="checklist-entrega" columnas={COLUMNAS} ariaLabel="Actas de entrega de vehículos" altoMax="calc(100dvh - 300px)" className="tabla-sin-barras cep-tabla">
           {visibles.map(r => (
             <tr key={String(r.id)} className="cep-fila" onClick={e => { if (!(e.target as HTMLElement).closest('button,a')) onAccion('ver', r); }}>
               <Celda mono><span className="cep-inv">{folio(r)}</span></Celda>
               <Celda mono>{formatFechaPe(r.fecha)}</Celda>
-              <Celda><span className="cep-placa">{r.placa || '—'}</span></Celda>
-              <Celda><span className="cep-recorte" title={r.quien_entrega}>{r.quien_entrega || '—'}</span></Celda>
-              <Celda><span className="cep-recorte" title={r.quien_recibe}>{r.quien_recibe || '—'}</span></Celda>
+              <Celda>{r.placa ? <LicensePlate plate={r.placa} size="sm" /> : '—'}</Celda>
+              <Celda><span className="cep-texto">{r.quien_entrega || '—'}</span></Celda>
+              <Celda><span className="cep-texto">{r.quien_recibe || '—'}</span></Celda>
               <Celda alinear="right" mono>{kilometros(r.kilometraje)}</Celda>
-              <Celda><span className="cep-recorte cep-muted" title={r.observaciones || ''}>{r.observaciones || 'Sin observaciones'}</span></Celda>
+              <Celda><span className="cep-texto cep-muted">{r.observaciones || 'Sin observaciones'}</span></Celda>
               <Celda alinear="center">
                 <Acciones registro={r} ocupado={ocupadoId === String(r.id)} puedeEliminar={puedeEliminar} onAccion={onAccion} />
               </Celda>

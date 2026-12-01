@@ -242,7 +242,15 @@
 }
 .cep-inv { font-family: var(--font-mono); font-weight: 700; color: var(--label); }
 .cep-recorte { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cep-muted { color: var(--label-2); font-size: 0.8125rem; }
+.cep-muted { color: var(--label-2); }
+
+/* Tabla compacta (como Órdenes de trabajo): filas bajas y cada columna del tamaño de su contenido.
+   El texto no se corta con puntos suspensivos; solo si pasa del tope de la columna baja a otra línea. */
+.cep-tabla { font-size: 0.8125rem; }
+.cep-tabla .tabla-redim__celda { padding-top: 5px; padding-bottom: 5px; vertical-align: middle; line-height: 1.3; }
+.cep-tabla thead th { padding-top: 7px; padding-bottom: 7px; }
+.cep-texto { display: block; white-space: normal; overflow-wrap: anywhere; }
+.cep-tabla .cep-inv { color: var(--accent); white-space: nowrap; }
 .cep-acciones { display: flex; justify-content: center; align-items: center; gap: 2px; flex-wrap: nowrap; }
 .cep-btn-peligro { color: var(--red-ink); }
 

@@ -10,7 +10,7 @@ import { Sheet } from '../../core/ui/Sheet';
 // Alta de llantas que llegan montadas en una unidad nueva (sin orden de compra).
 // POST /api/neumaticos/alta-unidad-nueva: crea cada llanta ya instalada en su posición, con código de fuego.
 
-interface Grupo { uso: string; posiciones: string; marca: string; modelo: string; medida: string; remanente: string }
+export interface Grupo { uso: string; posiciones: string; marca: string; modelo: string; medida: string; remanente: string }
 
 const GRUPO_VACIO = (uso: string, posiciones: string): Grupo => ({ uso, posiciones, marca: '', modelo: '', medida: '', remanente: '' });
 
@@ -18,7 +18,7 @@ const GRUPO_VACIO = (uso: string, posiciones: string): Grupo => ({ uso, posicion
  * Remanente (cocada) de alta. Con marca, modelo y medida escritos, sugiere la cocada con la que ya entraron otras llantas del mismo modelo
  * (la más usada) y la pone si el campo está vacío. Si se escribe otra, avisa: así se evitan errores de digitación (como 17,5 en vez de 19).
  */
-function CampoRemanente({ g, onCambiar }: { g: Grupo; onCambiar: (v: string) => void }) {
+export function CampoRemanente({ g, onCambiar }: { g: Grupo; onCambiar: (v: string) => void }) {
   const marca = g.marca.trim(), modelo = g.modelo.trim(), medida = g.medida.trim();
   const q = useQuery({
     queryKey: ['mant', 'neumaticos', 'cocada-sugerida', marca.toUpperCase(), modelo.toUpperCase(), medida.toUpperCase()],
