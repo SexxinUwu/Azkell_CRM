@@ -43,6 +43,7 @@ interface Metricas { total_activas: number; peticiones_historicas: number; logs:
 /** Permisos que una llave puede tener, con su nombre en español */
 const PERMISOS: { value: string; label: string }[] = [
   { value: 'flota:read', label: 'Flota: unidades' },
+  { value: 'estado_flota:read', label: 'Estado de flota (hoja de cálculo)' },
   { value: 'gps:read', label: 'GPS en vivo' },
   { value: 'ot:read', label: 'Órdenes de trabajo' },
   { value: 'inventario:read', label: 'Stock de almacén' },

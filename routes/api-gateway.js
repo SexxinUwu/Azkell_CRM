@@ -167,6 +167,18 @@ router.get('/v1/flota/gps-live', validarApiKey('gps:read'), (req, res) => {
     );
 });
 
+// 2b. GET /api/v1/mantenimiento/estado-flota: preventivos próximos o vencidos y backlog abierto por placa (?formato=hoja para hojas de cálculo).
+// Permiso propio (estado_flota:read): la llave de una hoja de cálculo solo puede leer esto, nada más del sistema.
+router.get('/v1/mantenimiento/estado-flota', validarApiKey('estado_flota:read'), async (req, res) => {
+    try {
+        const { calcularEstadoFlota, aHoja } = require('../services/estado_flota');
+        const filas = await calcularEstadoFlota(req.db || global.db);
+        res.json(req.query.formato === 'hoja' ? { ok: true, total: filas.length, ...aHoja(filas) } : { ok: true, total: filas.length, data: filas });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err.message });
+    }
+});
+
 // 3. GET /api/v1/mantenimiento/ordenes — Órdenes de Trabajo (OT)
 router.get('/v1/mantenimiento/ordenes', validarApiKey('ot:read'), (req, res) => {
     const targetDb = req.db || global.db;

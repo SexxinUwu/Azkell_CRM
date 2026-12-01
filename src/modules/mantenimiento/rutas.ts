@@ -63,6 +63,12 @@ export const RUTAS: RutaModulo[] = [
     nav: { key: 'fleetrun', label: 'Fleetrun', to: '/mantenimiento/fleetrun', icon: 'Gauge', permisos: ['fleet.ver', 'fleet.ver'] },
   },
   {
+    path: 'mantenimiento/estado-flota/*',
+    permisos: ['fleet.ver', 'mant_dashboard.ver', 'admin'],
+    Page: lazy(() => import('./EstadoFlotaPage').then(m => ({ default: m.EstadoFlotaPage }))),
+    nav: { key: 'estado-flota', label: 'Estado de flota', to: '/mantenimiento/estado-flota', icon: 'Gauge', permisos: ['fleet.ver', 'mant_dashboard.ver'] },
+  },
+  {
     path: 'mantenimiento/fleetrun-config/*',
     permisos: ['otros_mant.ver', 'cfg_fleetrun.ver', 'admin'],
     Page: lazy(() => import('./FleetrunConfigPage').then(m => ({ default: m.FleetrunConfigPage }))),
