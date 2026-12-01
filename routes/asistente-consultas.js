@@ -200,7 +200,7 @@ const HERRAMIENTAS = {
     sinPermiso: 'Esta persona no tiene permiso para ver mantenimientos. Dile que lo solicite al administrador.',
     declaracion: {
       name: 'proximo_mantenimiento',
-      description: 'Próximos mantenimientos preventivos de una unidad por su placa: para cada tipo de mantenimiento (MP), el último que se hizo, el km al que toca el siguiente y cuántos km faltan (negativo = ya vencido). Usa el kilometraje actual del GPS.',
+      description: 'Próximos mantenimientos preventivos de una unidad por su placa: para cada tipo de mantenimiento (MP), el último que se hizo, el km al que toca el siguiente y cuántos km faltan (negativo = ya vencido). Usa el kilometraje actual del GPS. Devuelve TODOS los mantenimientos de la unidad, del más urgente al menos urgente; responde con todos los vencidos y por vencer, no solo con el primero.',
       parameters: {
         type: 'OBJECT',
         properties: { placa: { type: 'STRING', description: 'Placa de la unidad, por ejemplo BSS899.' } },
@@ -240,7 +240,7 @@ const HERRAMIENTAS = {
           };
         })
         .sort((a, b) => (a.faltan ?? 1e9) - (b.faltan ?? 1e9))
-        .slice(0, 8);
+        .slice(0, 20);
       return {
         placa, medido_en: unidadMedida, actual, fuente_actual: actualGps ? 'GPS en vivo' : 'último mantenimiento registrado (el GPS no respondió)',
         mantenimientos,
