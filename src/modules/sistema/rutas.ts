@@ -40,6 +40,12 @@ export const RUTAS: RutaModulo[] = [
     nav: { key: 'api-gateway', label: 'API y desarrolladores', to: '/sistema/api', icon: 'Code', permisos: [ADMIN, SISTEMAS] },
   },
   {
+    path: 'sistema/asistente-uso/*',
+    permisos: [ADMIN, SISTEMAS],
+    Page: lazy(() => import('./AsistenteUsoPage').then(m => ({ default: m.AsistenteUsoPage }))),
+    nav: { key: 'asistente-uso', label: 'Uso de la IA', to: '/sistema/asistente-uso', icon: 'Bot', permisos: [ADMIN, SISTEMAS] },
+  },
+  {
     path: 'sistema/accesibilidad/*',
     permisos: [],
     Page: lazy(() => import('./AccesibilidadPage').then(m => ({ default: m.AccesibilidadPage }))),

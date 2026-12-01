@@ -6,6 +6,7 @@ const { KNOWLEDGE } = require('./asistente-knowledge');
 const { detectReport } = require('./asistente-intents');
 const { REPORTS, availableReports, buildReport, resolveRange, todayForPrompt, filtrosPlaca, filtrosPlacasDelMensaje, tituloReporte, tienePermiso } = require('./asistente-reports');
 const { declaracionesDisponibles, ejecutarConsulta } = require('./asistente-consultas');
+const { registrarUso } = require('../services/asistente_uso');
 
 const MODELS = (process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash')
   .split(',').map(m => m.trim()).filter(Boolean);
@@ -105,6 +106,7 @@ function consume(userId) {
   }
   usage.set(userId, { day, count: count + 1 });
   if (usage.size > 5000) usage.clear();
+  return count + 1;
 }
 
 // ── Quota por modelo (evita reintentar un modelo ya agotado hoy) ──────────────
@@ -141,20 +143,31 @@ async function callModel(model, body) {
 }
 
 // ── Cadena de modelos con manejo de errores por tipo ─────────────────────────
-async function callGemini(body) {
+async function callGemini(body, traza) {
   let quota = false;
   for (const model of MODELS) {
     if (isModelExhausted(model)) {
       console.info(`[asistente] ${model}: agotado hoy, pasando al siguiente`);
+      traza?.llamadas.push({ modelo: model, estado: 'agotado_hoy', ms: 0 });
       quota = true;
       continue;
     }
     let r;
+    const t0 = Date.now();
     try {
       r = await callModel(model, body);
     } catch (err) {
       console.error(`[asistente] ${model}: sin respuesta (${err.name})`);
+      traza?.llamadas.push({ modelo: model, estado: `sin_respuesta (${err.name})`, ms: Date.now() - t0 });
       continue;
+    }
+    if (traza) {
+      const u = r.data?.usageMetadata || {};
+      traza.llamadas.push({ modelo: model, estado: r.status, ms: Date.now() - t0, tokens_entrada: u.promptTokenCount || 0, tokens_salida: u.candidatesTokenCount || 0, tokens_pensamiento: u.thoughtsTokenCount || 0, error: r.status === 200 ? undefined : (r.data?.error?.message || '').slice(0, 200) });
+      if (r.status === 200) {
+        traza.tokens.entrada += u.promptTokenCount || 0; traza.tokens.salida += u.candidatesTokenCount || 0; traza.tokens.pensamiento += u.thoughtsTokenCount || 0;
+        traza.modelo = model;
+      }
     }
 
     if (r.status === 200) return (r.data?.candidates?.[0]?.content?.parts ?? []).filter(p => !p.thought);
@@ -223,7 +236,7 @@ function reportAnswer(report) {
   return `Listo, preparé el reporte de ${report.title.toLowerCase()}${range} en ${format}.`;
 }
 
-async function ask(userId, user, history, message, db) {
+async function ask(userId, user, history, message, db, traza) {
   if (!asistenteEnabled()) {
     const err = new Error('El asistente aún no está activado. Avisa al administrador.');
     err.status = 503;
@@ -235,11 +248,15 @@ async function ask(userId, user, history, message, db) {
   if (direct) {
     if (direct.tipo === 'placas') Object.assign(direct, await filtrosPlacasDelMensaje(db, message));
     const report = toReport({ name: 'generar_reporte', args: direct }, allowed);
+    traza.origen = 'reporte_directo';
     if (typeof report === 'string') return { answer: report };
+    traza.reporte = report;
     return { answer: reportAnswer(report), report };
   }
 
-  consume(userId);
+  traza.consultasDia = consume(userId);
+  traza.mensajeEnviado = ocultarDatosPersonales(message);
+  traza.historialN = Math.min(history.length, 6);
   // Solo los últimos 6 mensajes del historial: menos texto enviado, menos datos expuestos
   const contents = [...history.slice(-6), { role: 'user', text: message }].map(t => ({
     role: t.role === 'assistant' ? 'model' : 'user',
@@ -258,7 +275,7 @@ async function ask(userId, user, history, message, db) {
     generationConfig: { maxOutputTokens: 700, temperature: 0.3 },
   });
 
-  let parts = await callGemini(cuerpo());
+  let parts = await callGemini(cuerpo(), traza);
   // Herramientas de datos: Gemini pide una consulta fija, el servidor la ejecuta con los permisos
   // de la persona y le devuelve el resultado como dato. Se repite hasta MAX_RONDAS_CONSULTA veces.
   let usoConsultas = false;
@@ -267,10 +284,25 @@ async function ask(userId, user, history, message, db) {
     const llamadas = parts.filter(p => p.functionCall);
     if (!llamadas.length) break;
     usoConsultas = true;
+    traza.rondas = ronda + 1;
     contents.push({ role: 'model', parts });
     const respuestas = [];
     for (const p of llamadas) {
-      const resultado = await ejecutarConsulta(p.functionCall.name, p.functionCall.args, user, db);
+      const t0 = Date.now();
+      let resultado;
+      try {
+        resultado = await ejecutarConsulta(p.functionCall.name, p.functionCall.args, user, db);
+      } catch (e) {
+        traza.herramientas.push({ nombre: p.functionCall.name, args: p.functionCall.args ?? null, ronda: ronda + 1, ms: Date.now() - t0, ok: false, error: String(e.message).slice(0, 300) });
+        throw e;
+      }
+      let textoRes = '';
+      try { textoRes = JSON.stringify(resultado) ?? ''; } catch { textoRes = String(resultado); }
+      traza.herramientas.push({
+        nombre: p.functionCall.name, args: p.functionCall.args ?? null, ronda: ronda + 1, ms: Date.now() - t0,
+        ok: !(resultado && typeof resultado === 'object' && resultado.error), bytes: textoRes.length,
+        resultado: textoRes.length > 4000 ? textoRes.slice(0, 4000) + '…[recortado]' : textoRes,
+      });
       respuestas.push({
         functionResponse: {
           name: p.functionCall.name,
@@ -279,7 +311,7 @@ async function ask(userId, user, history, message, db) {
       });
     }
     contents.push({ role: 'user', parts: respuestas });
-    parts = await callGemini(cuerpo());
+    parts = await callGemini(cuerpo(), traza);
   }
 
   const text = parts.map(p => p.text ?? '').join('').trim();
@@ -287,14 +319,38 @@ async function ask(userId, user, history, message, db) {
   if (call) {
     const report = toReport(call, allowed);
     if (typeof report === 'string') return { answer: report };
+    traza.reporte = report;
     return { answer: text || reportAnswer(report), report };
   }
-  if (text) return { answer: text };
+  if (text) {
+    traza.fueraDeTema = text === OFF_TOPIC;
+    return { answer: text };
+  }
+  traza.fueraDeTema = !usoConsultas;
   return {
     answer: usoConsultas
       ? 'No pude armar la respuesta con esos datos. Intenta de nuevo con otro rango de fechas o con una pregunta más corta.'
       : OFF_TOPIC,
   };
+}
+
+// ── Registro de uso (services/asistente_uso.js): cada interacción queda con todo su detalle ──────────────
+function nuevaTraza(req, origen, mensaje, history) {
+  return {
+    inicio: Date.now(), origen, mensaje, mensajeEnviado: null, historialN: Array.isArray(history) ? Math.min(history.length, 6) : 0,
+    llamadas: [], herramientas: [], tokens: { entrada: 0, salida: 0, pensamiento: 0 }, modelo: null, rondas: 0,
+    reporte: null, fueraDeTema: false, consultasDia: null, guardada: false,
+    usuarioId: String(req.user?.id ?? req.user?.correo ?? ''), usuarioNombre: req.user?.nombre || req.user?.name || '',
+    usuarioCorreo: req.user?.correo || req.user?.email || '', rol: req.user?.rol || '',
+    ip: req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.ip,
+    userAgent: req.headers['user-agent'] || '',
+  };
+}
+
+function guardarTraza(db, traza, extra) {
+  if (traza.guardada) return;
+  traza.guardada = true;
+  registrarUso(db, { ...traza, ...extra, duracionMs: Date.now() - traza.inicio });
 }
 
 module.exports = function (db) {
@@ -314,8 +370,16 @@ module.exports = function (db) {
       if (!Array.isArray(history)) return res.status(400).json({ error: 'Historial no válido.' });
 
       const userId = String(req.user?.id || req.user?.correo || 'anon');
-      const result = await ask(userId, req.user, history, message.trim(), req.db || db);
-      res.json(result);
+      const traza = nuevaTraza(req, 'chat', message.trim(), history);
+      try {
+        const result = await ask(userId, req.user, history, message.trim(), req.db || db, traza);
+        guardarTraza(req.db || db, traza, { respuesta: result.answer, estado: traza.fueraDeTema ? 'fuera_tema' : 'ok' });
+        res.json(result);
+      } catch (err) {
+        const limite = err.status === 429;
+        guardarTraza(req.db || db, traza, { respuesta: null, estado: limite ? 'limite' : 'error', httpStatus: err.status || 500, errorMensaje: err.message });
+        throw err;
+      }
     } catch (err) {
       res.status(err.status || 500).json({ error: err.message || 'Error inesperado.' });
     }
@@ -326,6 +390,9 @@ module.exports = function (db) {
       const targetDb = req.db || db;
       const { desde, hasta } = req.query;
       const data = await buildReport(targetDb, req.user, req.params.tipo, { desde, hasta, ...filtrosPlaca(req.query) });
+      const traza = nuevaTraza(req, 'reporte_descarga', `Descarga del reporte ${req.params.tipo}${desde ? ` del ${desde} al ${hasta || desde}` : ''}`, []);
+      traza.reporte = { tipo: req.params.tipo, desde, hasta };
+      guardarTraza(targetDb, traza, { respuesta: null, estado: 'ok' });
       res.json(data);
     } catch (err) {
       res.status(err.status || 500).json({ error: err.message || 'Error al generar el reporte.' });
@@ -334,13 +401,15 @@ module.exports = function (db) {
 
   // Lee una captura de "Consulta Vehicular" de SUNARP (imagen) y devuelve los datos de la ficha. No guarda nada.
   router.post('/leer-sunarp', async (req, res) => {
+    let trazaS = null;
     try {
       if (!asistenteEnabled()) return res.status(503).json({ error: 'El lector con IA aún no está activado. Avisa al administrador.' });
       if (!tienePermiso(req.user, 'placas.c') && !tienePermiso(req.user, 'placas.e')) return res.status(403).json({ error: 'No tienes permiso para registrar placas.' });
       const { imagen, mime } = req.body || {};
       if (typeof imagen !== 'string' || !imagen || imagen.length > 12_000_000) return res.status(400).json({ error: 'Imagen no válida o demasiado grande.' });
       if (!/^image\/(png|jpeg|webp)$/.test(String(mime))) return res.status(400).json({ error: 'Sube una imagen PNG, JPG o WEBP.' });
-      consume(String(req.user?.id || req.user?.correo || 'anon'));
+      trazaS = nuevaTraza(req, 'sunarp', `Imagen de SUNARP (${mime}, ${Math.round(imagen.length * 0.75 / 1024)} KB)`, []);
+      trazaS.consultasDia = consume(String(req.user?.id || req.user?.correo || 'anon'));
 
       const campos = {
         placa: 'N° PLACA', serie: 'N° SERIE', vin: 'N° VIN', motor: 'N° MOTOR', color: 'COLOR', marca: 'MARCA',
@@ -355,7 +424,7 @@ module.exports = function (db) {
           temperature: 0, responseMimeType: 'application/json',
           responseSchema: { type: 'OBJECT', properties: Object.fromEntries(Object.keys(campos).map(k => [k, { type: 'STRING' }])) },
         },
-      }));
+      }), trazaS);
       let d = {};
       try { d = JSON.parse(parts.map(p => p.text || '').join('')); } catch { /* respuesta no JSON */ }
       const lim = (v, n = 80) => String(v ?? '').trim().toUpperCase().slice(0, n);
@@ -364,9 +433,14 @@ module.exports = function (db) {
         marca: lim(d.marca, 40), modelo: lim(d.modelo, 60), anio: /^\d{4}$/.test(String(d.anio).trim()) ? String(d.anio).trim() : '',
         cliente: lim(d.propietario, 150),
       };
-      if (!out.placa && !out.nro_vin && !out.nro_motor) return res.status(422).json({ error: 'No pude leer datos de SUNARP en esa imagen.' });
+      if (!out.placa && !out.nro_vin && !out.nro_motor) {
+        guardarTraza(req.db || db, trazaS, { estado: 'error', httpStatus: 422, errorMensaje: 'No se pudo leer datos de SUNARP en la imagen', respuesta: null });
+        return res.status(422).json({ error: 'No pude leer datos de SUNARP en esa imagen.' });
+      }
+      guardarTraza(req.db || db, trazaS, { estado: 'ok', respuesta: JSON.stringify(out) });
       res.json(out);
     } catch (err) {
+      if (trazaS) guardarTraza(req.db || db, trazaS, { estado: err.status === 429 ? 'limite' : 'error', httpStatus: err.status || 500, errorMensaje: err.message });
       res.status(err.status || 500).json({ error: err.message || 'Error al leer la imagen.' });
     }
   });
