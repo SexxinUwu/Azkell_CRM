@@ -63,6 +63,29 @@ export function textoParaVoz(texto: string): string {
     .trim();
 }
 
+/** Parte el texto en frases cortas: la primera suena enseguida y las demás se generan mientras tanto */
+export function enFrases(texto: string, maximo = 220): string[] {
+  const frases = (texto.match(/[^.!?;:\n]+[.!?;:]*/g) ?? [texto]).map(f => f.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const f of frases) {
+    // Una frase muy larga se corta en la coma más cercana al límite
+    let resto = f;
+    while (resto.length > maximo) {
+      const corte = resto.lastIndexOf(',', maximo);
+      const n = corte > 40 ? corte + 1 : resto.lastIndexOf(' ', maximo);
+      out.push(resto.slice(0, n > 0 ? n : maximo).trim());
+      resto = resto.slice(n > 0 ? n : maximo).trim();
+    }
+    if (resto) out.push(resto);
+  }
+  // Las frases muy cortas ("Sí.", "Ok.") se unen a la siguiente para que no suene entrecortado
+  const unidas: string[] = [];
+  for (const f of out) {
+    if (unidas.length && unidas[unidas.length - 1].length < 25) unidas[unidas.length - 1] += ' ' + f; else unidas.push(f);
+  }
+  return unidas;
+}
+
 // La voz que eligió la persona; si no eligió ninguna, la mejor que haya en el dispositivo
 function elegirVoz(): SpeechSynthesisVoice | null {
   const voces = vocesEspanol();
@@ -92,7 +115,7 @@ export function useVoz(onDictado: (texto: string) => void) {
 
   const detenerAudio = useCallback(() => {
     pedido.current++;
-    if (audio.current) { audio.current.pause(); URL.revokeObjectURL(audio.current.src); audio.current = null; }
+    if (audio.current) { const a = audio.current; audio.current = null; a.pause(); a.dispatchEvent(new Event('ended')); }
   }, []);
 
   const detener = useCallback(() => {
@@ -123,20 +146,36 @@ export function useVoz(onDictado: (texto: string) => void) {
     if (vozServidor && (elegida === '' || elegida === VOZ_SERVIDOR)) {
       const mio = ++pedido.current;
       setHablando(true);
+      const frases = enFrases(limpio);
+      // Pide todas las frases en orden; mientras suena una, las siguientes ya se están generando
+      const pedir = (f: string) => apiFetch('/asistente/voz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto: f }) })
+        .then(async r => { if (!r.ok) throw new Error('sin voz'); return URL.createObjectURL(await r.blob()); });
+      const urls = frases.map(f => pedir(f));
+      urls.forEach(u => u.catch(() => undefined));
+      let sono = false;
       try {
-        const res = await apiFetch('/asistente/voz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto: limpio }) });
-        if (!res.ok) throw new Error('sin voz');
-        const url = URL.createObjectURL(await res.blob());
-        if (mio !== pedido.current) { URL.revokeObjectURL(url); return; }
-        const a = new Audio(url);
-        a.onended = () => { setHablando(false); URL.revokeObjectURL(url); if (audio.current === a) audio.current = null; };
-        a.onerror = () => { setHablando(false); URL.revokeObjectURL(url); };
-        audio.current = a;
-        await a.play();
+        for (let i = 0; i < urls.length; i++) {
+          const url = await urls[i];
+          if (mio !== pedido.current) { URL.revokeObjectURL(url); continue; }
+          const a = new Audio(url);
+          audio.current = a;
+          await new Promise<void>((ok, mal) => {
+            a.onended = () => ok();
+            a.onerror = () => mal(new Error('audio'));
+            a.play().catch(mal);
+          });
+          sono = true;
+          URL.revokeObjectURL(url);
+          if (mio !== pedido.current) break;
+        }
+        if (mio === pedido.current) { audio.current = null; setHablando(false); }
         return;
       } catch {
+        // Lo que no alcanzó a pedirse se libera; si ya sonó algo, no se repite con otra voz
+        urls.forEach(u => u.then(x => URL.revokeObjectURL(x), () => undefined));
         if (mio !== pedido.current) return;
         audio.current = null;
+        if (sono) { setHablando(false); return; }
       }
     }
     hablarConNavegador(limpio);
