@@ -1,6 +1,7 @@
 // Mantenimiento: Órdenes de Trabajo, Trabajos OT, Status Rampa
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../core/api/client';
+import { formatFechaHoraPe } from '../../core/lib/format';
 import type { VehiculoDisponibilidad } from '../flota/api';
 
 // ─── Órdenes de Trabajo ──────────────────────────────────────────────────────
@@ -128,6 +129,9 @@ export function otFecha(o: OrdenTrabajo): string {
   const f = o.fecha_ingreso || o.creado_en || o.created_at;
   return f ? String(f).slice(0, 10) : '—';
 }
+
+/** Fecha y hora tal como están guardadas (hora de Lima), sin conversión de zona: "01/12/2026 13:05" */
+export const fechaHoraOT = formatFechaHoraPe;
 
 export type AccionOT = 'iniciar' | 'pausar' | 'reanudar' | 'cerrar' | 'anular' | 'reactivar';
 

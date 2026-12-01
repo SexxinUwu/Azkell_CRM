@@ -263,6 +263,7 @@ module.exports = (db, logAudit, _generarCodigoAlmacen) => {
         const sql = `
         SELECT o.*,
             r.rampa AS rampa_origen,
+            r.situacion AS situacion,
             ${COSTO_OT_SQL} AS costo_total
         FROM ordenes_trabajo o
         LEFT JOIN taller_rampas r ON r.id = o.id_rampa
