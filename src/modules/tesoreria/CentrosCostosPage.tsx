@@ -35,10 +35,10 @@ const COLUMNAS_CENTROS: ColumnaTabla[] = [
 
 // Tarjetas de resumen del clásico (modulos/tesoreria/centros-costos/vista.html): textos fijos, mismos colores e iconos
 const TARJETAS_AREA = [
-  { etiqueta: 'Administración (CC-100)', valor: 'Cuenta 941', icono: 'bi-buildings', fondo: '#e0e7ff', color: '#4338ca' },
-  { etiqueta: 'Ventas & Comercial (CC-200)', valor: 'Cuenta 951', icono: 'bi-megaphone', fondo: '#fef3c7', color: '#b45309' },
-  { etiqueta: 'Operaciones de Ruta (CC-300)', valor: 'Cuenta 911 (Costo Directo)', icono: 'bi-truck', fondo: '#dcfce7', color: '#15803d' },
-  { etiqueta: 'Taller & Mantenimiento (CC-400)', valor: 'Cuenta 912 (Indirecto)', icono: 'bi-tools', fondo: '#f3e8ff', color: '#7e22ce' },
+  { etiqueta: 'Administración (CC-100)', valor: 'Cuenta 91 · Administración', icono: 'bi-buildings', fondo: '#e0e7ff', color: '#4338ca' },
+  { etiqueta: 'Ventas & Comercial (CC-200)', valor: 'Cuenta 91 · Ventas', icono: 'bi-megaphone', fondo: '#fef3c7', color: '#b45309' },
+  { etiqueta: 'Operaciones de Ruta (CC-300)', valor: 'Cuenta 91 · Operaciones de ruta', icono: 'bi-truck', fondo: '#dcfce7', color: '#15803d' },
+  { etiqueta: 'Taller & Mantenimiento (CC-400)', valor: 'Cuenta 91 · Mantenimiento', icono: 'bi-tools', fondo: '#f3e8ff', color: '#7e22ce' },
 ];
 
 // Tesorería › Centros de costos y conceptos de gasto
@@ -115,7 +115,7 @@ function Centros({ arriba }: { arriba: ReactNode }) {
           ayuda: 'Ej.: CC-300. Se guarda en mayúsculas y no se cambia después: los gastos lo usan como referencia.' },
         { clave: 'nombre', label: 'Nombre', requerido: true },
         { clave: 'nivel', label: 'Nivel jerárquico', tipo: 'select', opciones: NIVELES, requerido: true, inicial: 'Principal' },
-        { clave: 'cuenta_contable', label: 'Cuenta contable (PCGE / SUNAT)', ayuda: 'Ej.: 911 - Costo de transporte directo' },
+        { clave: 'cuenta_contable', label: 'Cuenta contable (PCGE / SUNAT)', ayuda: 'PCGE 2026, Elemento 9: 91 Gastos de operación, 92 Gastos de inversión o 93 Gastos de financiamiento. Puedes agregar la función, por ejemplo: 91 - Gastos de operación · Ventas.' },
         { clave: 'requiere_placa', label: 'Exige placa en los gastos', tipo: 'bool',
           ayuda: 'La caja pedirá la placa del vehículo al registrar un gasto con este centro.' },
         { clave: 'estado', label: 'Estado', tipo: 'select', opciones: ESTADOS, requerido: true, inicial: 'ACTIVO' },
