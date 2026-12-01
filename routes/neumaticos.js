@@ -348,7 +348,8 @@ module.exports = function (db, broadcast, logAudit) {
             // importadas del Excel traen números propios y no deben alterar la secuencia). Nunca se inventa un número al azar.
             const anioActual = new Date(fecha_inspeccion || Date.now()).getFullYear() || 2026;
             let id_inspeccion = '';
-            {
+            // Se vuelve a pedir si otro envío (doble toque, reintento del celular) tomó el mismo número entre medio
+            const nuevoNumero = async () => {
                 const [[ult]] = await tdb.query(
                     "SELECT COALESCE(MAX(CAST(SUBSTRING(id_inspeccion, 10) AS UNSIGNED)), 0) AS n FROM neumaticos_inspecciones WHERE id_inspeccion REGEXP ?",
                     [`^NEU-${anioActual}-[0-9]{4}$`]
@@ -360,7 +361,8 @@ module.exports = function (db, broadcast, logAudit) {
                     const [ocupado] = await tdb.query("SELECT 1 FROM neumaticos_inspecciones WHERE id_inspeccion = ? LIMIT 1", [id_inspeccion]);
                     if (!ocupado.length) break;
                 } while (n < 99999);
-            }
+            };
+            await nuevoNumero();
 
             // Calcular fecha próxima
             let fechaProxima = null;
@@ -374,23 +376,31 @@ module.exports = function (db, broadcast, logAudit) {
             await tdb.query('START TRANSACTION');
 
             try {
-                // Insertar Cabecera
-                await tdb.query(`
-                    INSERT INTO neumaticos_inspecciones 
-                    (id_inspeccion, id_ot, placa, fecha_inspeccion, km_vehiculo, dias_propuestos, fecha_proxima, observaciones, inspector, total_llantas)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                `, [
-                    id_inspeccion,
-                    id_ot || null,
-                    placa.toUpperCase(),
-                    fecha_inspeccion,
-                    km_vehiculo || 0,
-                    dias_propuestos || 30,
-                    fechaProxima,
-                    observaciones || '',
-                    inspector || '',
-                    items.length
-                ]);
+                // Insertar Cabecera (si el número ya lo tomó otro envío, se toma el siguiente libre)
+                for (let intento = 0; ; intento++) {
+                    try {
+                        await tdb.query(`
+                            INSERT INTO neumaticos_inspecciones 
+                            (id_inspeccion, id_ot, placa, fecha_inspeccion, km_vehiculo, dias_propuestos, fecha_proxima, observaciones, inspector, total_llantas)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        `, [
+                            id_inspeccion,
+                            id_ot || null,
+                            placa.toUpperCase(),
+                            fecha_inspeccion,
+                            km_vehiculo || 0,
+                            dias_propuestos || 30,
+                            fechaProxima,
+                            observaciones || '',
+                            inspector || '',
+                            items.length
+                        ]);
+                        break;
+                    } catch (errDup) {
+                        if (errDup.code !== 'ER_DUP_ENTRY' || intento >= 5) throw errDup;
+                        await nuevoNumero();
+                    }
+                }
 
                 // 2. Insertar Detalles
                 for (const it of items) {

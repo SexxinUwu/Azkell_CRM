@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check } from 'lucide-react';
@@ -45,6 +45,7 @@ export function useInspeccion({ activa, placa, montadas, conGps = true, psiDefec
   const [abierta, setAbierta] = useState<string | null>(null);
   const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
   const [guardando, setGuardando] = useState(false);
+  const enviando = useRef(false);
 
   const kmGps = useQuery<{ ok?: boolean; km: number | null; fecha: string | null }>({
     queryKey: ['mant', 'neu-km-gps', placa, fecha], enabled: activa && !!placa && conGps, staleTime: 60_000,
@@ -112,6 +113,7 @@ export function useInspeccion({ activa, placa, montadas, conGps = true, psiDefec
   }
 
   async function guardar() {
+    if (enviando.current) return; // un segundo toque mientras se guarda no vuelve a enviar
     if (!montadas.length) { toast('La unidad no tiene neumáticos montados', 'error'); return; }
     if (conGps && !(Number(km) > 0)) { toast('No hay lectura de GPS del kilometraje de esta unidad: no se puede guardar la inspección', 'error'); return; }
     // Se guardan todas las llantas como estén en este momento: las que no se tocaron conservan su última medición
@@ -134,6 +136,7 @@ export function useInspeccion({ activa, placa, montadas, conGps = true, psiDefec
       };
     });
     const resumenMov = movimientos.length ? `Movimientos durante la inspección: ${movimientos.map(m => m.texto).join('; ')}.` : '';
+    enviando.current = true;
     setGuardando(true);
     try {
       const r = await api<{ ok: boolean; id_inspeccion?: string; error?: string }>('/neumaticos/inspecciones', {
@@ -145,7 +148,7 @@ export function useInspeccion({ activa, placa, montadas, conGps = true, psiDefec
       for (const k of [['mant', 'neumaticos'], ['mant', 'neumaticos-analisis'], ['mant', 'neumaticos-estado-actual'], ['mant', 'neumaticos-tablero', placa], ['mant', 'neumatico-ficha']]) void qc.invalidateQueries({ queryKey: k });
       navigate(-1);
     } catch (e) { toast(errorMessage(e), 'error'); }
-    finally { setGuardando(false); }
+    finally { enviando.current = false; setGuardando(false); }
   }
 
   return {
