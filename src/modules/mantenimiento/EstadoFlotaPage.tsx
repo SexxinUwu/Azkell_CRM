@@ -16,7 +16,15 @@ import { LogoArchivo } from './NeumaticosRequerimiento';
 type EstadoPrev = 'vencido' | 'por_vencer' | 'al_dia' | 'sin_datos';
 interface Mp { tipo_mp: string; estado: 'vencido' | 'por_vencer'; faltan: number; unidad: string }
 interface Pendiente { backlog_id: string; tema: string; tarea: string; estado: string }
-interface Fila { n: number; placa: string; empresa: string; tipo: string; estado_preventivo: EstadoPrev; mps: Mp[]; backlog: Pendiente[] }
+interface Insp { dias: number | null; estado: 'sin_registro' | 'vencida' | 'por_vencer' | 'vigente'; texto: string }
+interface Fila { n: number; placa: string; empresa: string; tipo: string; estado_preventivo: EstadoPrev; mps: Mp[]; backlog: Pendiente[]; insp_mecanica?: Insp; insp_neumatica?: Insp }
+
+/** Inspección con su plazo: rojo si venció, ámbar si vence en 7 días o menos, gris si no hay registro */
+function CeldaInsp({ i }: { i?: Insp }) {
+  if (!i) return <Celda><span className="ef-vacio">Sin registro</span></Celda>;
+  const clase = i.estado === 'vencida' ? 'ef-vencido' : i.estado === 'por_vencer' ? 'ef-porvencer' : i.estado === 'sin_registro' ? 'ef-vacio' : '';
+  return <Celda><span className={clase}>{i.texto}</span></Celda>;
+}
 
 const ESTADO_TEXTO: Record<EstadoPrev, string> = { vencido: 'Vencido', por_vencer: 'Por vencer', al_dia: 'Al día', sin_datos: 'Sin datos' };
 
@@ -35,6 +43,8 @@ const COLUMNAS: ColumnaTabla[] = [
   { id: 'placa', titulo: 'Placa', ancho: 100, minimo: 80 },
   { id: 'empresa', titulo: 'Empresa', ancho: 190, minimo: 120 },
   { id: 'tipo', titulo: 'Tipo de unidad', ancho: 130, minimo: 100 },
+  { id: 'mec', titulo: 'Inspección mecánica', ancho: 170, minimo: 130 },
+  { id: 'neu', titulo: 'Inspección neumática', ancho: 170, minimo: 130 },
   { id: 'mp', titulo: 'Mantenimiento preventivo', ancho: 340, minimo: 220 },
   { id: 'backlog', titulo: 'Backlog', ancho: 460, minimo: 260 },
 ];
@@ -83,8 +93,8 @@ export function EstadoFlotaPage() {
 
   async function exportar() {
     await exportarExcel('Estado-de-flota', 'Estado de flota',
-      ['#', 'Placa', 'Empresa', 'Tipo de unidad', 'Estado preventivo', 'Mantenimiento preventivo', 'Backlog'],
-      filas.map(f => [f.n, f.placa, f.empresa, f.tipo, ESTADO_TEXTO[f.estado_preventivo],
+      ['#', 'Placa', 'Empresa', 'Tipo de unidad', 'Estado preventivo', 'Inspección mecánica', 'Inspección neumática', 'Mantenimiento preventivo', 'Backlog'],
+      filas.map(f => [f.n, f.placa, f.empresa, f.tipo, ESTADO_TEXTO[f.estado_preventivo], f.insp_mecanica?.texto ?? 'Sin registro', f.insp_neumatica?.texto ?? 'Sin registro',
         f.mps.map((m, i) => `${i + 1}. ${textoMp(m)}`).join('\n') || (f.estado_preventivo === 'al_dia' ? 'Al día' : ''),
         f.backlog.map((b, i) => `${i + 1}. ${textoPend(b)}`).join('\n')]));
   }
@@ -114,6 +124,8 @@ export function EstadoFlotaPage() {
               <Celda mono><strong>{f.placa}</strong></Celda>
               <Celda>{f.empresa || '—'}</Celda>
               <Celda>{f.tipo || '—'}</Celda>
+              <CeldaInsp i={f.insp_mecanica} />
+              <CeldaInsp i={f.insp_neumatica} />
               <Celda className="ef-celda">
                 <Lista items={f.mps.map(m => ({ texto: textoMp(m), clase: m.estado === 'vencido' ? 'ef-vencido' : 'ef-porvencer' }))}
                   vacio={f.estado_preventivo === 'al_dia' ? 'Al día' : 'Sin datos'} />
