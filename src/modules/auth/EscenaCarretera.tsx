@@ -194,7 +194,8 @@ export function EscenaCarretera({ camion = null, encendido = false, arrancando =
       </div>
 
       {/* Andes: cada cordillera con laderas en sombra y al sol, y bruma que las separa (perspectiva aérea) */}
-      <svg className="escena__montes" viewBox="0 0 1600 420" preserveAspectRatio="xMidYMax slice">
+      {/* En la franja del Inicio (ancha y baja) los cerros se ajustan al alto de la franja en vez de recortarse */}
+      <svg className="escena__montes" viewBox="0 0 1600 420" preserveAspectRatio={variante === 'banda' ? 'none' : 'xMidYMax slice'}>
         <defs>
           {/* Roca: ruido estirado en vertical (cárcavas de erosión) iluminado desde el lado del sol.
               Los cerros no se mueven: el filtro se dibuja una sola vez y no frena la animación. */}
@@ -314,9 +315,10 @@ function Camion({ estado, luces, arrancando, fijo, marca }: { estado: 'parado' |
   return (
     <motion.div
       className={`camion camion--${marca}${luces ? ' camion--luces' : ''}${sale ? ' camion--sale' : ''}${arrancando ? ' camion--arranca' : ''}${llega ? (estacionado ? ' camion--estacionado' : ' camion--llegando') : ''}`}
-      initial={{ x: llega && !fijo ? '-85vw' : 0 }}
-      animate={{ x: sale && !fijo ? '125vw' : 0 }}
-      transition={sale ? { duration: 1.1, ease: [0.45, 0, 0.75, 0.4] } : llega ? { duration: 1.7, ease: [0.16, 1, 0.3, 1] } : { duration: 0 }}
+      initial={{ x: llega && !fijo ? '-110vw' : '0vw' }}
+      animate={{ x: sale && !fijo ? '125vw' : '0vw' }}
+      // Llega, frena poco a poco y se estaciona: la espera deja que la página termine de aparecer antes de moverse
+      transition={sale ? { duration: 1.1, ease: [0.45, 0, 0.75, 0.4] } : llega ? { duration: 3, delay: 0.35, ease: [0.2, 0.7, 0.3, 1] } : { duration: 0 }}
       onAnimationComplete={() => { if (llega) setEstacionado(true); }}
     >
       <span className="camion__charco" />

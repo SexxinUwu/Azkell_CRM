@@ -39,6 +39,11 @@
 .ini-buscar:hover { background: var(--surface); transform: translateY(-1px); }
 .ini-buscar:active { transform: scale(0.98); }
 
+/* Computadora: la franja sube hasta la misma altura donde empieza el menú lateral (12 px del borde) */
+@media (min-width: 1024px) {
+  .ini-hero { margin-top: calc(var(--s-3) - var(--s-10)); }
+}
+
 /* ─── Cuerpo: pendientes a la izquierda; flota y recientes a la derecha ─── */
 .ini-cuerpo { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s-5); align-items: start; }
 .ini-lateral { display: flex; flex-direction: column; gap: var(--s-5); min-width: 0; }
@@ -103,7 +108,7 @@
   .ini-cuerpo { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .ini-hero { min-height: 250px; padding: var(--s-5) var(--s-4) calc(40px + var(--s-5)); border-radius: 24px; margin-bottom: var(--s-5); }
+  .ini-hero { min-height: 272px; padding: var(--s-5) var(--s-4) calc(40px + var(--s-5)); border-radius: 24px; margin-bottom: var(--s-5); }
   .ini-hero__saludo { font-size: 1.75rem; }
   .ini-hero__sub { font-size: 0.9375rem; }
   .ini-buscar { width: 100%; }
