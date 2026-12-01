@@ -30,6 +30,7 @@ import { MovimientoSheet, type Propuesta } from './ntb-movimiento-sheet';
 import './ntb.css';
 import { DetalleSecciones } from './ntb-secciones';
 import { HistorialLlanta } from './ntb-historial-llanta';
+import { AvisoPosicionesSinLlanta, RegistrarLlantaExistente } from './NeumaticosRegistrarExistente';
 import { InspeccionCabecera, InspeccionModal, InspeccionResumen, minimoDe, useInspeccion } from './insp-neumatico-estado';
 
 type Grupo = 'bodega' | 'unidad' | 'reforma' | 'descarte';
@@ -135,7 +136,15 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
   const reforma = useMemo(() => datos?.reforma ?? [], [datos]);
   const descarte = useMemo(() => datos?.descarte ?? [], [datos]);
   const montadas = useMemo(() => montadasDe(posiciones), [posiciones]);
-  const libres = useMemo(() => posiciones.filter(p => !p.llanta), [posiciones]);
+  // Posiciones vacías: las que vienen sin llanta y las que la configuración de la unidad exige pero nunca se cargaron (p. ej. un S3 con 10 de 12 llantas)
+  const libres = useMemo(() => {
+    const vacias = posiciones.filter(p => !p.llanta).map(p => p.posicion);
+    const conocidas = new Set(posiciones.map(p => p.posicion));
+    const config = configParaPosiciones(datos?.configuracion, posiciones.map(p => p.posicion));
+    const esperadas = config && CONFIGURACIONES[config] ? CONFIGURACIONES[config].ejes.flatMap(e => [...e.izquierda, ...e.derecha]) : [];
+    const faltantes = esperadas.filter(x => !conocidas.has(x));
+    return [...vacias, ...faltantes].map(posicion => ({ posicion, llanta: null }));
+  }, [posiciones, datos?.configuracion]);
   const insp = useInspeccion({ activa: inspeccion, placa, montadas, conGps: !!datos && datos.con_gps !== false, psiDefecto: datos?.psi_defecto });
   const llantasDato = useMemo(() => montadas.map(m => {
     const d = aLlantaDato(m.llanta, m.posicion);
@@ -381,6 +390,7 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
         </div>
       )}
       {aviso && <Notice tone={aviso.tono === 'error' ? 'error' : 'accent'} icon={aviso.tono === 'error' ? <CircleAlert size={16} /> : undefined}>{aviso.texto}</Notice>}
+      {placa && !tablero.isLoading && <AvisoPosicionesSinLlanta posiciones={libres.map(p => p.posicion)} puedeMover={puedeMover} />}
 
       {!placa ? (
         <EmptyState icon={<Disc3 size={22} />} title="Elige una unidad">Selecciona una placa para ver sus posiciones y las llantas disponibles.</EmptyState>
@@ -487,6 +497,10 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
               )}
               <LeyendaSemaforo />
 
+              {posLibre && puedeMover && !detalle && (
+                <RegistrarLlantaExistente key={posLibre} placa={placa} posicion={posLibre} km={inspeccion ? Number(insp.km) || 0 : 0}
+                  onHecho={() => setPosLibre(null)} onCerrar={() => setPosLibre(null)} />
+              )}
               {libres.length > 0 && (
                 <div className="ntb-libres">
                   <span className="t-footnote c-secondary">Posiciones libres</span>
