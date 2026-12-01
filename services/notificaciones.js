@@ -1,20 +1,20 @@
 /**
- * services/notificaciones.js — Servicio unificado de notificaciones (WhatsApp, correo, SMS).
+ * services/notificaciones.js — Servicio unificado de notificaciones (WhatsApp, correo y teléfono/app).
  *
  *  - Cada canal es un adaptador: WhatsApp (Evolution API, services/whatsappService.js),
- *    correo (Amazon SES o SMTP de la empresa) y SMS (Twilio o Infobip).
+ *    correo (Amazon SES o SMTP de la empresa). No hay SMS: los avisos van por WhatsApp.
  *  - enviar(): envía por un canal y deja constancia en notificaciones_envios. Nunca lanza error:
  *    un fallo de notificación no debe tumbar la operación que la origina.
  *  - disparar(): envía un evento según su regla (canales y destinatarios) configurada en la pantalla.
  *
- * Credenciales: nunca en la base. Van en el .env (EVOLUTION_*, AWS_*, TWILIO_*, INFOBIP_*).
+ * Credenciales: nunca en la base. Van en el .env (EVOLUTION_*, AWS_*).
  */
 const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
 const nodemailer = require('nodemailer');
 
 const push = require('./push');
 
-const CANALES = ['whatsapp', 'email', 'sms', 'push'];
+const CANALES = ['whatsapp', 'email', 'push'];
 
 /** Pantalla que abre el aviso al tocarlo en el teléfono (canal push) */
 const URL_EVENTO = {
@@ -30,7 +30,7 @@ const EVENTOS = [
   { evento: 'oc_voucher', titulo: 'Comprobante de pago de OC', detalle: 'Avisa a Almacén cuando Tesorería registra el pago de una OC. Llega a todos los usuarios con permiso de Almacén; los destinatarios adicionales son opcionales.', canales: ['push'], destinatarios: '' },
   { evento: 'flota_vencimiento', titulo: 'Vencimiento de documentos de flota', detalle: 'Avisa a operaciones de documentos por vencer.', canales: ['email', 'whatsapp'], destinatarios: '' },
   { evento: 'ot_fin_rampa', titulo: 'Fin de OT o salida de rampa', detalle: 'Avisa a operaciones cuando una unidad sale de taller.', canales: ['whatsapp'], destinatarios: '' },
-  { evento: 'checklist_critico', titulo: 'Alerta crítica de checklist', detalle: 'Avisa de fallas críticas detectadas por un conductor.', canales: ['sms', 'whatsapp'], destinatarios: '' },
+  { evento: 'checklist_critico', titulo: 'Alerta crítica de checklist', detalle: 'Avisa de fallas críticas detectadas por un conductor.', canales: ['whatsapp'], destinatarios: '' },
 ];
 
 const esEmail = d => d.includes('@');
@@ -145,46 +145,6 @@ async function enviarCorreo(db, destino, asunto, texto) {
   return out.MessageId || null;
 }
 
-// ── Canal SMS: Twilio o Infobip (credenciales en el .env) ──────────────────
-async function proveedorSms(db) {
-  return new Promise(resolve => {
-    db.query("SELECT clave, valor FROM configuracion_erp WHERE clave IN ('notif_sms_proveedor','notif_sms_activo')", (err, r) => {
-      const m = {};
-      (r || []).forEach(x => { m[x.clave] = x.valor; });
-      resolve({ proveedor: m.notif_sms_proveedor || 'twilio', activo: m.notif_sms_activo === '1' });
-    });
-  });
-}
-
-async function enviarSms(db, destino, texto) {
-  const { proveedor } = await proveedorSms(db);
-  const numero = '+' + aPeru(destino);
-  if (proveedor === 'twilio') {
-    const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token, TWILIO_FROM: from } = process.env;
-    if (!sid || !token || !from) throw new Error('Faltan credenciales de Twilio en el .env');
-    const body = new URLSearchParams({ To: numero, From: from, Body: texto });
-    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
-      method: 'POST', headers: { Authorization: 'Basic ' + Buffer.from(`${sid}:${token}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
-      body,
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.message || `Twilio HTTP ${r.status}`);
-    return j.sid || null;
-  }
-  if (proveedor === 'infobip') {
-    const { INFOBIP_API_KEY: key, INFOBIP_BASE_URL: base, INFOBIP_SENDER: sender } = process.env;
-    if (!key || !base || !sender) throw new Error('Faltan credenciales de Infobip en el .env');
-    const r = await fetch(`${base.replace(/\/$/, '')}/sms/2/text/advanced`, {
-      method: 'POST', headers: { Authorization: `App ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ messages: [{ from: sender, destinations: [{ to: numero }], text: texto }] }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.requestError?.serviceException?.text || `Infobip HTTP ${r.status}`);
-    return j.messages?.[0]?.messageId || null;
-  }
-  throw new Error(`Proveedor de SMS no soportado: ${proveedor}`);
-}
-
 // ── Envío único y disparo por evento ───────────────────────────────────────
 /** Envía por un canal y deja constancia. Devuelve { ok, ref?, error? }. Nunca lanza. */
 async function enviar(db, { canal, destino, asunto, texto, evento }) {
@@ -194,7 +154,6 @@ async function enviar(db, { canal, destino, asunto, texto, evento }) {
     let ref = null;
     if (canal === 'whatsapp') ref = await enviarWhatsapp(destino, texto, instanciaDeDb(db));
     if (canal === 'email') ref = await enviarCorreo(db, destino, asunto || 'Notificación del ERP', texto);
-    if (canal === 'sms') ref = await enviarSms(db, destino, texto);
     if (canal === 'push') {
       // En el canal push el destinatario es un correo: se envía a todos sus teléfonos con las notificaciones activadas
       const enviados = await push.enviarA(db, destino, { titulo: asunto || 'Azkell Fleet', cuerpo: texto, url: URL_EVENTO[evento] || '/app', tag: `${evento}:${destino}` });
@@ -218,7 +177,7 @@ function reglasDe(db) {
       resolve(EVENTOS.map(e => {
         const g = guardadas[e.evento];
         return g
-          ? { evento: e.evento, titulo: e.titulo, detalle: e.detalle, activo: !!g.activo, canales: g.canales ? g.canales.split(',') : [], destinatarios: g.destinatarios }
+          ? { evento: e.evento, titulo: e.titulo, detalle: e.detalle, activo: !!g.activo, canales: g.canales ? g.canales.split(',').filter(c => CANALES.includes(c)) : [], destinatarios: g.destinatarios }
           : { evento: e.evento, titulo: e.titulo, detalle: e.detalle, activo: false, canales: e.canales, destinatarios: e.destinatarios };
       }));
     });
@@ -226,15 +185,6 @@ function reglasDe(db) {
 }
 
 /** Dispara un evento según su regla. Cada destinatario recibe por los canales que le corresponden. */
-/** ¿El SMS está listo? Activado en la pantalla y con credenciales del proveedor elegido en el .env */
-async function smsConfigurado(db) {
-  const { proveedor, activo } = await proveedorSms(db);
-  if (!activo) return false;
-  if (proveedor === 'twilio') return !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM);
-  if (proveedor === 'infobip') return !!(process.env.INFOBIP_API_KEY && process.env.INFOBIP_BASE_URL && process.env.INFOBIP_SENDER);
-  return false;
-}
-
 // ── Destinatarios automáticos del canal «Teléfono (app)» ─────────────────────
 // Quién recibe cada aviso lo decide el permiso del usuario (rol + permisos propios), igual que el inicio de sesión.
 const PERMISO_AVISO = {
@@ -282,7 +232,6 @@ async function correosConPermiso(db, evento) {
 /**
  * Dispara un evento según su regla (canales y destinatarios de la pantalla).
  * `excluir`: destinatarios que ya recibieron este aviso por otra vía (evita mensajes dobles).
- * El SMS es secundario: si no está configurado, se omite sin ensuciar el historial.
  */
 async function disparar(db, evento, { asunto, texto, excluir = [] }) {
   const regla = (await reglasDe(db)).find(r => r.evento === evento);
@@ -296,7 +245,6 @@ async function disparar(db, evento, { asunto, texto, excluir = [] }) {
   const automaticos = regla.canales.includes('push') ? await correosConPermiso(db, evento).catch(() => []) : [];
   const resultados = [];
   for (const canal of regla.canales) {
-    if (canal === 'sms' && !(await smsConfigurado(db))) continue;
     const para = canal === 'push'
       ? [...new Set([...automaticos, ...extras.map(d => d.toLowerCase())])]
       : destinos.filter(d => (canal === 'email' ? esEmail(d) : !esEmail(d)));
@@ -305,4 +253,4 @@ async function disparar(db, evento, { asunto, texto, excluir = [] }) {
   return { enviados: resultados.filter(r => r.ok).length, fallidos: resultados.filter(r => !r.ok).length };
 }
 
-module.exports = { CANALES, EVENTOS, instanciaDeDb, estadoWhatsapp, enviar, disparar, reglasDe, proveedorSms, proveedorCorreo, smsConfigurado, aPeru, correosConPermiso };
+module.exports = { CANALES, EVENTOS, instanciaDeDb, estadoWhatsapp, enviar, disparar, reglasDe, proveedorCorreo, aPeru, correosConPermiso };
