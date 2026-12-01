@@ -449,3 +449,6 @@ module.exports = function (db) {
 
   return router;
 };
+
+// Cadena de modelos configurada (GEMINI_MODEL o la de por defecto): la muestra Sistema › Uso de la IA
+module.exports.MODELOS = MODELS;

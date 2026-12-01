@@ -6,6 +6,7 @@ const express = require('express');
 const multer = require('multer');
 const { uploadToS3, s3KeyFromUrl, getPresignedUrlEstable } = require('../utils/s3');
 const { leerVoucher, combustibleDe } = require('../services/vale_lectura');
+const usoIA = require('../services/asistente_uso');
 const { datosGpsUnidad } = require('../services/wialon_unidad');
 const { proveedoresConEstaciones, estacionPorRuc } = require('../services/proveedores_cuentas');
 
@@ -168,7 +169,16 @@ module.exports = (db, logAudit) => {
         try {
             if (!req.file) throw aviso('Sube la foto del voucher.');
             const p = P(req);
-            const d = await leerVoucher(req.file.buffer, req.file.mimetype);
+            const trazaIA = usoIA.nuevaTrazaLectura();
+            const descripcionIA = `Voucher ${String(req.file.originalname || '').slice(0, 120)} (${Math.round(req.file.size / 1024)} KB)`;
+            let d;
+            try {
+                d = await leerVoucher(req.file.buffer, req.file.mimetype, trazaIA);
+            } catch (e) {
+                usoIA.registrarLectura(req, 'lectura_vale', trazaIA, { ok: false, descripcion: descripcionIA, error: e.message, httpStatus: e.status || 502 });
+                throw e;
+            }
+            usoIA.registrarLectura(req, 'lectura_vale', trazaIA, { ok: true, descripcion: descripcionIA, respuesta: JSON.stringify(d).slice(0, 4000) });
             // La estación se enlaza con el proveedor registrado por RUC (si existe)
             let proveedor = null;
             if (d.estacion_ruc) {

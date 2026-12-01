@@ -43,7 +43,7 @@ const INSTRUCCIONES = `Eres un lector de vouchers y tickets de venta de combusti
 }
 Reglas: copia lo que ves, no inventes. Cantidad: galones para líquidos y GLP; GNV en m³; GNL en kg (pon ese número en galones). Convierte a galones (1 galón = 3.785 L) SOLO si el ticket dice claramente que la cantidad está en litros (la palabra «litros», «lt» o «lts» en la columna de cantidad); en los grifos del Perú el precio ya es por galón y la cantidad ya viene en galones. Un «L:11», «L-3» o «Lado 2» junto al artículo es el número de surtidor o manguera, NO litros. Comprueba que cantidad × precio ≈ total: si ya coincide, no conviertas nada. Gasolina de 90 = regular; 95, 97 o 98 = premium. Números sin símbolo de moneda ni separador de miles.`;
 
-async function leerConIA(buffer, mimetype) {
+async function leerConIA(buffer, mimetype, traza = null) {
     const clave = process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim();
     if (!clave) throw aviso('La lectura con IA no está disponible (falta configurar GEMINI_API_KEY). Registra los datos a mano.', 503);
     const cuerpo = JSON.stringify({
@@ -55,10 +55,13 @@ async function leerConIA(buffer, mimetype) {
         let saturado = false;
         for (const modelo of MODELOS) {
             try {
+                const t0 = Date.now();
                 const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo, signal: AbortSignal.timeout(25000),
                 });
                 const data = await res.json().catch(() => null);
+                // Registro de uso de la IA (Sistema › Uso de la IA)
+                if (traza) { const u = (data && data.usageMetadata) || {}; traza.llamadas.push({ modelo, estado: res.status, ms: Date.now() - t0, tokens_entrada: u.promptTokenCount || 0, tokens_salida: u.candidatesTokenCount || 0, tokens_pensamiento: u.thoughtsTokenCount || 0 }); if (res.ok) { traza.modelo = modelo; traza.tokens.entrada += u.promptTokenCount || 0; traza.tokens.salida += u.candidatesTokenCount || 0; traza.tokens.pensamiento += u.thoughtsTokenCount || 0; } }
                 if (!res.ok) console.warn(`[vale-ia] ${modelo} ronda ${ronda + 1}: HTTP ${res.status} ${data && data.error ? String(data.error.message).slice(0, 200) : ''}`);
                 if (res.status === 429) { ultimo = 'La IA llegó a su límite por hoy. Registra los datos a mano.'; continue; }
                 if (res.status === 503 || res.status === 500) { saturado = true; ultimo = 'La IA está saturada. Vuelve a intentarlo en un minuto o registra los datos a mano.'; continue; }
@@ -66,6 +69,7 @@ async function leerConIA(buffer, mimetype) {
                 const textos = ((data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
                 return limpiar(JSON.parse(textos.replace(/^```json\s*|```$/g, '').trim()));
             } catch (e) {
+                if (traza) traza.llamadas.push({ modelo, estado: `sin_respuesta (${e.name})`, ms: Date.now() - t0 });
                 saturado = true;
                 console.warn(`[vale-ia] ${modelo} ronda ${ronda + 1}: ${e.name} ${String(e.message).slice(0, 120)}`);
                 ultimo = e.name === 'TimeoutError' ? 'La IA tardó demasiado. Vuelve a intentarlo o registra los datos a mano.' : (ultimo || e.message);
@@ -104,9 +108,9 @@ function limpiar(j) {
     return d;
 }
 
-async function leerVoucher(buffer, mimetype) {
+async function leerVoucher(buffer, mimetype, traza = null) {
     if (!/^image\/|application\/pdf/.test(mimetype || '')) throw aviso('Sube una foto (JPG, PNG) o un PDF del voucher.');
-    return leerConIA(buffer, mimetype);
+    return leerConIA(buffer, mimetype, traza);
 }
 
 module.exports = { leerVoucher, limpiar, COMBUSTIBLES, combustibleDe };

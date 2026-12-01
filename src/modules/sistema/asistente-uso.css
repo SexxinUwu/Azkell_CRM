@@ -43,3 +43,18 @@
 .au-pre { margin: 0; padding: var(--s-3); border-radius: var(--r-md, 12px); background: var(--fill-1, rgba(255, 255, 255, 0.05)); font-family: var(--font-mono); font-size: 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
 .au-herramienta { border: 1px solid var(--separator, rgba(255, 255, 255, 0.08)); border-radius: var(--r-md, 12px); padding: var(--s-2) var(--s-3); }
 .au-herramienta summary { cursor: pointer; font-size: 0.8125rem; }
+
+/* Las IAs del sistema */
+.au-ias__cab { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-3); align-items: flex-start; }
+.au-ias__top { display: flex; flex-direction: column; align-items: flex-end; padding: var(--s-2) var(--s-3); border-radius: var(--r-md, 12px); background: var(--fill-1, rgba(255, 255, 255, 0.05)); }
+.au-ias__top span { font-size: 0.6875rem; color: var(--label-3); }
+.au-ias__top strong { font-size: 1.0625rem; letter-spacing: -0.01em; }
+.au-ias__top em { font-style: normal; font-size: 0.75rem; color: var(--green-ink, #3ccf86); font-variant-numeric: tabular-nums; }
+.au-sub-titulo { margin: 0 0 var(--s-2); font-size: 0.8125rem; color: var(--label-2); }
+.au-modelos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+.au-modelo__fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.au-modelo__fila strong { font-size: 0.875rem; overflow-wrap: anywhere; }
+.au-modelo__pct { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.au-modelo__barra { height: 8px; border-radius: 4px; background: var(--fill-1, rgba(255, 255, 255, 0.06)); overflow: hidden; margin: 6px 0 4px; }
+.au-modelo__barra span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.au-modelo__barra--funcion span { background: var(--green-ink, #3ccf86); }

@@ -7,6 +7,7 @@ const express = require('express');
 const multer = require('multer');
 const { uploadToS3, deleteFromS3, s3KeyFromUrl, getPresignedUrlEstable } = require('../utils/s3');
 const { leerPapeletaConIA } = require('../services/papeleta_ia');
+const usoIA = require('../services/asistente_uso');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024 } });
 
@@ -288,7 +289,16 @@ module.exports = (db, logAudit) => {
         try {
             if (!req.file || !/^(image\/|application\/pdf)/.test(req.file.mimetype)) throw aviso('Sube la papeleta como foto (imagen) o como PDF.');
             const entidades = (await P(req).query('SELECT codigo, nombre FROM papeletas_entidades WHERE activo = 1'))[0];
-            const datos = await leerPapeletaConIA(req.file.buffer, req.file.mimetype, entidades);
+            const trazaIA = usoIA.nuevaTrazaLectura();
+            const descripcionIA = `Papeleta ${String(req.file.originalname || '').slice(0, 120)} (${Math.round(req.file.size / 1024)} KB)`;
+            let datos;
+            try {
+                datos = await leerPapeletaConIA(req.file.buffer, req.file.mimetype, entidades, trazaIA);
+            } catch (e) {
+                usoIA.registrarLectura(req, 'lectura_papeleta', trazaIA, { ok: false, descripcion: descripcionIA, error: e.message, httpStatus: e.status || 502 });
+                throw e;
+            }
+            usoIA.registrarLectura(req, 'lectura_papeleta', trazaIA, { ok: true, descripcion: descripcionIA, respuesta: JSON.stringify(datos).slice(0, 4000) });
             res.json({ ok: true, datos });
         } catch (err) { responder(res, err, 'leer-foto'); }
     });
