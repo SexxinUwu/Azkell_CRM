@@ -2613,6 +2613,8 @@ function verifyToken(req, res, next) {
 }
 
 app.use('/api', verifyToken);
+// Hoja de Google «Estado de flota»: tras una escritura relevante, le pide a la hoja que se refresque (solo si la empresa tiene la integración)
+app.use('/api', require('./services/hoja_aviso').middlewareAviso);
 // Panel SuperAdmin: después de la sesión (exige Fundador o clave maestra) y antes de los permisos por módulo
 app.use('/api/superadmin', require('./routes/superadmin')());
 app.use('/api', globalRBAC);
