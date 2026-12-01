@@ -29,6 +29,12 @@ ENV CHROME_PATH=/usr/bin/chromium
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates chromium fonts-liberation \
     libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-draw fonts-dejavu-core fonts-crosextra-carlito fonts-crosextra-caladea \
   && rm -rf /var/lib/apt/lists/*
+# Voz natural del asistente: Piper (síntesis local, gratis) con la voz es_MX-claude (alta calidad). Ver services/voz_piper.js.
+# Si faltara, el asistente usa la voz del navegador.
+RUN mkdir -p /opt/piper/voces \
+  && curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz -C /opt \
+  && curl -fsSL -o /opt/piper/voces/es_MX-claude-high.onnx https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_MX/claude/high/es_MX-claude-high.onnx \
+  && curl -fsSL -o /opt/piper/voces/es_MX-claude-high.onnx.json https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_MX/claude/high/es_MX-claude-high.onnx.json
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 COPY . .

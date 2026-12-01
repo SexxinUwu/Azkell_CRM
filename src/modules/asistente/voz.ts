@@ -1,8 +1,9 @@
-// Voz del asistente con lo que trae el navegador (sin costo ni servidor):
+// Voz del asistente:
 //   - Dictado: Web Speech API (SpeechRecognition) en español de Perú.
-//   - Lectura: speechSynthesis con una voz en español.
+//   - Lectura: voz natural del servidor (Piper) y, si no está o falla, speechSynthesis con una voz en español del navegador.
 // Chrome, Edge y Safari tienen dictado; Firefox no (el botón del micrófono no aparece).
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, apiFetch } from '../../core/api/client';
 
 interface ResultadoVoz { isFinal: boolean; 0: { transcript: string } }
 interface EventoVoz { results: ArrayLike<ResultadoVoz> }
@@ -22,6 +23,15 @@ function constructorReconocedor(): ConstructorReconocedor | null {
 
 const CLAVE_LEER = 'fleet_asistente_leer';
 const CLAVE_VOZ = 'fleet_asistente_voz';
+/** Valor del selector para la voz natural del servidor */
+export const VOZ_SERVIDOR = '__servidor__';
+
+// ¿El servidor tiene voz propia? Se pregunta una sola vez por sesión
+let vozServidorPromesa: Promise<boolean> | null = null;
+function consultarVozServidor(): Promise<boolean> {
+  vozServidorPromesa ??= api<{ disponible: boolean }>('/asistente/voz/estado').then(r => !!r.disponible).catch(() => false);
+  return vozServidorPromesa;
+}
 
 // Voces en español que trae el dispositivo. Las "naturales" o en línea suenan mucho mejor: se ponen primero.
 function vocesEspanol(): SpeechSynthesisVoice[] {
@@ -62,7 +72,11 @@ function elegirVoz(): SpeechSynthesisVoice | null {
 
 export function useVoz(onDictado: (texto: string) => void) {
   const soporteMic = typeof window !== 'undefined' && !!constructorReconocedor();
-  const soporteVoz = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const [vozServidor, setVozServidor] = useState(false);
+  const sinVozNavegador = typeof window === 'undefined' || !('speechSynthesis' in window);
+  const soporteVoz = !sinVozNavegador || vozServidor;
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const pedido = useRef(0);
   const [escuchando, setEscuchando] = useState(false);
   const [hablando, setHablando] = useState(false);
   const [parcial, setParcial] = useState('');
@@ -76,15 +90,19 @@ export function useVoz(onDictado: (texto: string) => void) {
   const dictado = useRef(onDictado);
   dictado.current = onDictado;
 
-  const detener = useCallback(() => {
-    if (soporteVoz) window.speechSynthesis.cancel();
-    setHablando(false);
-  }, [soporteVoz]);
+  const detenerAudio = useCallback(() => {
+    pedido.current++;
+    if (audio.current) { audio.current.pause(); URL.revokeObjectURL(audio.current.src); audio.current = null; }
+  }, []);
 
-  const hablar = useCallback((texto: string) => {
-    if (!soporteVoz) return;
-    const limpio = textoParaVoz(texto);
-    if (!limpio) return;
+  const detener = useCallback(() => {
+    detenerAudio();
+    if (!sinVozNavegador) window.speechSynthesis.cancel();
+    setHablando(false);
+  }, [detenerAudio, sinVozNavegador]);
+
+  const hablarConNavegador = useCallback((limpio: string) => {
+    if (sinVozNavegador) { setHablando(false); return; }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(limpio);
     const voz = elegirVoz();
@@ -94,7 +112,35 @@ export function useVoz(onDictado: (texto: string) => void) {
     u.onend = () => setHablando(false);
     u.onerror = () => setHablando(false);
     window.speechSynthesis.speak(u);
-  }, [soporteVoz]);
+  }, [sinVozNavegador]);
+
+  const hablar = useCallback(async (texto: string) => {
+    const limpio = textoParaVoz(texto);
+    if (!limpio) return;
+    detener();
+    const elegida = leerVozGuardada();
+    // Voz natural del servidor, salvo que la persona haya elegido una voz del navegador
+    if (vozServidor && (elegida === '' || elegida === VOZ_SERVIDOR)) {
+      const mio = ++pedido.current;
+      setHablando(true);
+      try {
+        const res = await apiFetch('/asistente/voz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto: limpio }) });
+        if (!res.ok) throw new Error('sin voz');
+        const url = URL.createObjectURL(await res.blob());
+        if (mio !== pedido.current) { URL.revokeObjectURL(url); return; }
+        const a = new Audio(url);
+        a.onended = () => { setHablando(false); URL.revokeObjectURL(url); if (audio.current === a) audio.current = null; };
+        a.onerror = () => { setHablando(false); URL.revokeObjectURL(url); };
+        audio.current = a;
+        await a.play();
+        return;
+      } catch {
+        if (mio !== pedido.current) return;
+        audio.current = null;
+      }
+    }
+    hablarConNavegador(limpio);
+  }, [vozServidor, detener, hablarConNavegador]);
 
   const alternarLeer = useCallback(() => {
     setLeerSiempre(v => {
@@ -139,26 +185,40 @@ export function useVoz(onDictado: (texto: string) => void) {
 
   // Las voces del navegador cargan de forma diferida; se listan cuando llegan y al cerrar el panel se corta lo que esté sonando
   useEffect(() => {
-    if (!soporteVoz) return;
+    let vivo = true;
+    consultarVozServidor().then(ok => { if (vivo) setVozServidor(ok); });
+    return () => { vivo = false; };
+  }, []);
+
+  useEffect(() => {
+    if (sinVozNavegador) return;
     const cargar = () => setVoces(vocesEspanol());
     cargar();
     window.speechSynthesis.addEventListener('voiceschanged', cargar);
-    return () => {
-      window.speechSynthesis.removeEventListener('voiceschanged', cargar);
-      window.speechSynthesis.cancel();
-      reconocedor.current?.abort();
-    };
-  }, [soporteVoz]);
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', cargar);
+  }, [sinVozNavegador]);
+
+  // Al cerrar el panel se corta lo que esté sonando o escuchando
+  useEffect(() => () => {
+    detenerAudio();
+    if (!sinVozNavegador) window.speechSynthesis.cancel();
+    reconocedor.current?.abort();
+  }, [detenerAudio, sinVozNavegador]);
 
   const setVozNombre = useCallback((nombre: string) => {
     setVozNombreState(nombre);
     try { localStorage.setItem(CLAVE_VOZ, nombre); } catch { /* sin almacenamiento: vale solo en esta sesión */ }
   }, []);
 
+  // Opciones del selector: la voz natural del servidor (si existe) y las del navegador
+  const opciones = [
+    ...(vozServidor ? [{ valor: VOZ_SERVIDOR, etiqueta: 'Natural (Azkell)' }] : []),
+    ...voces.map(v => ({ valor: v.name, etiqueta: v.name.replace(/^Microsoft\s+/, '') })),
+  ];
   // Voz activa para mostrar en el selector (la guardada, o la que usará por defecto)
-  const vozActiva = voces.find(v => v.name === vozNombre)?.name ?? voces[0]?.name ?? '';
+  const vozActiva = opciones.find(o => o.valor === vozNombre)?.valor ?? opciones[0]?.valor ?? '';
 
-  return { soporteMic, soporteVoz, escuchando, hablando, parcial, aviso, leerSiempre, voces, vozActiva, setVozNombre, escuchar, parar, hablar, detener, alternarLeer };
+  return { soporteMic, soporteVoz, escuchando, hablando, parcial, aviso, leerSiempre, opciones, vozActiva, setVozNombre, escuchar, parar, hablar, detener, alternarLeer };
 }
 
 export type Voz = ReturnType<typeof useVoz>;

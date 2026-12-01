@@ -140,11 +140,11 @@ function Panel({ onClose, turns, busy, text, onText, onSend, onReset, onRetry, s
           </div>
         </header>
 
-        {voz.soporteVoz && voz.voces.length > 0 && (
+        {voz.soporteVoz && voz.opciones.length > 0 && (
           <label className="asistente__voz">
             <span>Voz</span>
             <select value={voz.vozActiva} onChange={e => voz.setVozNombre(e.target.value)} aria-label="Voz del asistente">
-              {voz.voces.map(v => <option key={v.name} value={v.name}>{v.name.replace(/^Microsoft\s+/, '')}</option>)}
+              {voz.opciones.map(o => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
             </select>
           </label>
         )}
