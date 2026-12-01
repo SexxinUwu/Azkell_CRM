@@ -26,6 +26,12 @@ export default defineConfig({
         changeOrigin: true,
         ...(process.env.DEV_TENANT ? { headers: { 'x-tenant-slug': process.env.DEV_TENANT } } : {}),
       },
+      // Miniaturas de las fotos del inventario (las sirve el servidor, fuera de /api)
+      '/fotos-inv': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        ...(process.env.DEV_TENANT ? { headers: { 'x-tenant-slug': process.env.DEV_TENANT } } : {}),
+      },
     },
   },
 });
