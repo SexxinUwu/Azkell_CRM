@@ -1,7 +1,7 @@
 import './api-desarrolladores.css';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Copy, Gauge, KeyRound, Plus, ShieldCheck, Trash2, Webhook } from 'lucide-react';
+import { Activity, Copy, Eye, EyeOff, Gauge, KeyRound, Plus, ShieldCheck, Trash2, Webhook } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Button, PageLoader } from '../../core/ui/Button';
 import { EmptyState, Notice, Page, PageHeader } from '../../core/ui/Display';
@@ -63,6 +63,9 @@ function etiquetaPermiso(v: string): string {
 }
 
 /** Copia al portapapeles con confirmación háptica. Sin avisos emergentes. */
+/** La llave oculta: se ve el comienzo (ak_live_) y el resto en puntos */
+const ocultar = (clave: string) => `${clave.slice(0, 8)}${'•'.repeat(24)}`;
+
 async function copiar(texto: string) {
   await navigator.clipboard.writeText(texto);
   haptic('success');
@@ -72,6 +75,7 @@ function TarjetaLlave({ k, onEstado, onEliminar }: {
   k: LlaveApi; onEstado: (estado: 'activo' | 'inactivo') => void; onEliminar: () => void;
 }) {
   const toast = useToast();
+  const [visible, setVisible] = useState(false);
   const activa = k.estado === 'activo';
   const revocada = k.estado === 'revocado';
   const permisos = scopesDe(k);
@@ -91,7 +95,11 @@ function TarjetaLlave({ k, onEstado, onEliminar }: {
       </header>
 
       <div className="apigw-token">
-        <code>{k.api_key}</code>
+        <code>{visible ? k.api_key : ocultar(k.api_key)}</code>
+        <button type="button" className="apigw-copiar" aria-label={visible ? 'Ocultar la llave' : 'Mostrar la llave'} aria-pressed={visible}
+          onClick={() => setVisible(v => !v)}>
+          {visible ? <EyeOff size={15} /> : <Eye size={15} />}
+        </button>
         <button type="button" className="apigw-copiar" aria-label="Copiar token"
           onClick={() => copiar(k.api_key).then(() => toast('Token copiado')).catch(() => toast('No se pudo copiar', 'error'))}>
           <Copy size={15} /> Copiar
