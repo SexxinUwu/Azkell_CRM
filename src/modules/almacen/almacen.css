@@ -627,3 +627,32 @@
 .rec-entrada .select { flex: 1; min-width: 8rem; }
 .rec-entregas { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 .rec-entregas__titulo { flex: 1; min-width: 8rem; font-weight: 700; font-size: 0.875rem; }
+
+/* ─── Encabezado del inventario en el teléfono ───
+   Compacto: sin subtítulo, botones en dos columnas, los íconos de acción en una sola fila y
+   "Nuevo artículo" a lo ancho. Los indicadores pierden el ícono para que la cifra no choque con él. */
+@media (max-width: 640px) {
+  .inv-pagina { gap: var(--s-3); }
+  .inv-pagina .inv-head { padding: 12px; gap: 10px; align-items: flex-start; }
+  .inv-pagina .inv-head__icono { width: 36px; height: 36px; border-radius: 10px; }
+  .inv-pagina .inv-head__icono svg { width: 18px; height: 18px; }
+  .inv-pagina .inv-head__texto { min-width: 0; padding-top: 1px; }
+  .inv-pagina .inv-head__titulo { font-size: 1.0625rem; line-height: 1.25; gap: 6px; }
+  .inv-pagina .inv-head__sub { display: none; }
+  .inv-pagina .inv-head__acciones { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .inv-pagina .inv-head__acciones > .acciones-iconos {
+    grid-column: 1 / -1; flex-wrap: nowrap; justify-content: space-between; gap: 2px;
+    padding: 2px 4px; border-radius: 12px; background: var(--surface); overflow-x: auto; scrollbar-width: none;
+  }
+  .inv-pagina .inv-head__acciones > .acciones-iconos::-webkit-scrollbar { display: none; }
+  .inv-pagina .inv-head__acciones > :last-child:not(.acciones-iconos) { grid-column: 1 / -1; }
+  .inv-pagina .inv-head__acciones > button { justify-content: center; min-width: 0; }
+
+  .inv-pagina .inv-kpis { gap: 8px; }
+  .inv-pagina .inv-kpi { padding: 10px 12px; align-items: flex-start; }
+  .inv-pagina .inv-kpi__icono { display: none; }
+  .inv-pagina .inv-kpi__etiqueta { font-size: 0.625rem; letter-spacing: 0.03em; }
+  .inv-pagina .inv-kpi__valor, .inv-pagina .inv-kpi__valor--valor { font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .inv-pagina .inv-kpi__cuerpo { width: 100%; }
+  .inv-pagina .inv-kpi__sub { font-size: 0.6875rem; }
+}
