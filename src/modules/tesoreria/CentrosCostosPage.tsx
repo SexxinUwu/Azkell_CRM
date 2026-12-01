@@ -2,7 +2,9 @@ import '../mantenimiento/mant.css';
 import './centros-costos.css';
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Boxes } from 'lucide-react';
+import { Boxes, Network, Tags } from 'lucide-react';
+import { Badge } from '../../core/ui/Display';
+import type { ColumnaTabla } from '../../core/ui/TablaRedimensionable';
 import { CrudLista } from '../../core/ui/CrudLista';
 import { useAuth } from '../../core/auth/AuthProvider';
 import { CcMotivosGasto } from './cc-MotivosGasto';
@@ -21,6 +23,16 @@ const NIVELES = [
 const ESTADOS = [{ value: 'ACTIVO', label: 'Activo' }, { value: 'INACTIVO', label: 'Inactivo' }];
 const conPlaca = (c: CentroCosto) => c.requiere_placa === true || Number(c.requiere_placa) === 1;
 
+const COLUMNAS_CENTROS: ColumnaTabla[] = [
+  { id: 'codigo', titulo: 'Código', ancho: 90, minimo: 80 },
+  { id: 'nombre', titulo: 'Nombre', ancho: 220, minimo: 120 },
+  { id: 'nivel', titulo: 'Nivel', ancho: 100, minimo: 84 },
+  { id: 'cuenta', titulo: 'Cuenta contable', ancho: 130, minimo: 100 },
+  { id: 'placa', titulo: 'Placa', ancho: 100, minimo: 84 },
+  { id: 'desc', titulo: 'Descripción', ancho: 260, minimo: 120 },
+  { id: 'estado', titulo: 'Estado', ancho: 84, minimo: 76 },
+];
+
 // Tarjetas de resumen del clásico (modulos/tesoreria/centros-costos/vista.html): textos fijos, mismos colores e iconos
 const TARJETAS_AREA = [
   { etiqueta: 'Administración (CC-100)', valor: 'Cuenta 941', icono: 'bi-buildings', fondo: '#e0e7ff', color: '#4338ca' },
@@ -29,28 +41,18 @@ const TARJETAS_AREA = [
   { etiqueta: 'Taller & Mantenimiento (CC-400)', valor: 'Cuenta 912 (Indirecto)', icono: 'bi-tools', fondo: '#f3e8ff', color: '#7e22ce' },
 ];
 
-// Tesorería › Centros de costos y motivos de gasto
+// Tesorería › Centros de costos y conceptos de gasto
 export function CentrosCostosPage() {
   const [vista, setVista] = useState<Vista>('centros');
-  // Pestañas del clásico (nav-pills), mismos textos e iconos
+  // Selector de vista: dos opciones en un control segmentado (sin pestañas de Bootstrap)
   const toggle = (
-    <div className="cc-bs">
-      <ul className="nav nav-pills mb-3 border-bottom pb-2 gap-2" role="tablist">
-        <li className="nav-item" role="presentation">
-          <button type="button" role="tab" aria-selected={vista === 'centros'}
-            className={`nav-link${vista === 'centros' ? ' active' : ''} fw-bold px-3 py-2 rounded-3 d-flex align-items-center gap-2`}
-            onClick={() => setVista('centros')}>
-            <i className="bi bi-diagram-3-fill"></i> 1. Centros de Costos (Destino / NIIF)
-          </button>
-        </li>
-        <li className="nav-item" role="presentation">
-          <button type="button" role="tab" aria-selected={vista === 'motivos'}
-            className={`nav-link${vista === 'motivos' ? ' active' : ''} fw-bold px-3 py-2 rounded-3 d-flex align-items-center gap-2`}
-            onClick={() => setVista('motivos')}>
-            <i className="bi bi-tags-fill"></i> 2. Motivos y Sub Motivos de Gasto (Naturaleza)
-          </button>
-        </li>
-      </ul>
+    <div className="cc-seg" role="tablist" aria-label="Vista">
+      <button type="button" role="tab" aria-selected={vista === 'centros'} className={`cc-seg__op${vista === 'centros' ? ' cc-seg__op--on' : ''}`} onClick={() => setVista('centros')}>
+        <Network size={15} /> Centros de costos
+      </button>
+      <button type="button" role="tab" aria-selected={vista === 'motivos'} className={`cc-seg__op${vista === 'motivos' ? ' cc-seg__op--on' : ''}`} onClick={() => setVista('motivos')}>
+        <Tags size={15} /> Conceptos de gasto
+      </button>
     </div>
   );
   return vista === 'centros' ? <Centros arriba={toggle} /> : <CcMotivosGasto arriba={toggle} />;
@@ -64,8 +66,6 @@ function Centros({ arriba }: { arriba: ReactNode }) {
   const w = can('tesoreria_centros_costos.crear', 'tesoreria_caja.crear');
   const d = can('tesoreria_centros_costos.eliminar', 'tesoreria_caja.eliminar');
   const lista: CentroCosto[] = q.data ?? [];
-  const activos = lista.filter(c => c.estado === 'ACTIVO').length;
-  const exigenPlaca = lista.filter(conPlaca).length;
 
   return (
     <CrudLista<CentroCosto>
@@ -85,19 +85,21 @@ function Centros({ arriba }: { arriba: ReactNode }) {
               </div>
             ))}
           </div>
-          {/* Insignia del total: la rellena ccActualizarKPIs en el clásico */}
-          <div className="d-flex align-items-center gap-2">
-            <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1.5 fw-bold" id="cc-badge-total">
-              {`${lista.length} Centros Registrados`}
-            </span>
-          </div>
         </div>
-        {lista.length > 0 && (
-          <p className="t-callout c-secondary" style={{ margin: '0 var(--s-2)' }}>
-            {activos} activos · {exigenPlaca} exigen placa
-          </p>
-        )}
       </>}
+      tabla={{
+        id: 'centros-costos', className: 'tabla-redim--compacta',
+        columnas: [...COLUMNAS_CENTROS, ...(d ? [{ id: 'borrar', titulo: '', ancho: 48, minimo: 44, alinear: 'center' as const }] : [])],
+        celdas: c => [
+          <strong className="cc-codigo">{c.codigo}</strong>,
+          <span className="cc-nombre">{c.nombre}</span>,
+          <Badge tone={c.nivel === 'Principal' ? 'accent' : c.nivel === 'Subcentro' ? 'gray' : 'amber'}>{c.nivel}</Badge>,
+          c.cuenta_contable || '—',
+          conPlaca(c) ? <Badge tone="accent">Exige placa</Badge> : <span className="cc-tenue">No</span>,
+          <span className="cc-tenue">{c.descripcion || '—'}</span>,
+          <Badge tone={c.estado === 'ACTIVO' ? 'green' : 'gray'}>{c.estado === 'ACTIVO' ? 'Activo' : 'Inactivo'}</Badge>,
+        ],
+      }}
       principal={c => `${c.codigo} · ${c.nombre}`}
       secundaria={c => [c.nivel, c.cuenta_contable && `Cuenta ${c.cuenta_contable}`, conPlaca(c) ? 'Exige placa' : ''].filter(Boolean).join(' · ')}
       derecha={c => ({ texto: c.estado === 'ACTIVO' ? 'Activo' : 'Inactivo', tono: c.estado === 'ACTIVO' ? 'green' : 'neutral' })}

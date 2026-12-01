@@ -6,7 +6,8 @@ import { Button, PageLoader } from '../../core/ui/Button';
 import { Badge, EmptyState, Notice, Page, PageHeader } from '../../core/ui/Display';
 import { Combobox, type ComboboxOption } from '../../core/ui/Combobox';
 import { Field, SearchField, SelectInput, TextInput } from '../../core/ui/Field';
-import { MenuOtros } from '../../core/ui/MenuOtros';
+import { AccionesCabecera } from '../../core/ui/AccionesCabecera';
+import { Celda, TablaRedimensionable, type ColumnaTabla } from '../../core/ui/TablaRedimensionable';
 import { Sheet } from '../../core/ui/Sheet';
 import { useToast } from '../../core/ui/Toast';
 import { errorMessage } from '../../core/api/client';
@@ -16,6 +17,13 @@ import { haptic } from '../../core/lib/haptics';
 import { guardarMotivoGasto, useCentrosCostos, useMotivosGastos, type MotivoGasto } from './api';
 
 const clave = (s: string) => s.trim().toUpperCase();
+
+const COLUMNAS_MOTIVOS: ColumnaTabla[] = [
+  { id: 'motivo', titulo: 'Motivo', ancho: 170, minimo: 100 },
+  { id: 'sub', titulo: 'Sub motivo', ancho: 240, minimo: 120 },
+  { id: 'centro', titulo: 'Centro de costos', ancho: 240, minimo: 140 },
+  { id: 'estado', titulo: 'Estado', ancho: 84, minimo: 76 },
+];
 
 // Motivos de gasto agrupados por motivo principal, con su sub motivo y centro de costos sugerido.
 // Sin eliminación: el backend no tiene DELETE /tesoreria/motivos-gastos/:id; se desactiva con Estado.
@@ -37,17 +45,6 @@ export function CcMotivosGasto({ arriba }: { arriba: ReactNode }) {
     return t ? lista.filter(m => `${m.motivo} ${m.sub_motivo} ${m.centro_costo_codigo ?? ''}`.toUpperCase().includes(t)) : lista;
   }, [lista, busqueda]);
 
-  const grupos = useMemo(() => {
-    const mapa = new Map<string, { titulo: string; items: MotivoGasto[] }>();
-    for (const m of visibles) {
-      const k = clave(m.motivo);
-      const g = mapa.get(k) ?? { titulo: m.motivo, items: [] };
-      g.items.push(m);
-      mapa.set(k, g);
-    }
-    return [...mapa.values()];
-  }, [visibles]);
-
   const principales = new Set(lista.map(m => clave(m.motivo))).size;
 
   async function exportar() {
@@ -63,13 +60,13 @@ export function CcMotivosGasto({ arriba }: { arriba: ReactNode }) {
       <PageHeader
         eyebrow="Tesorería"
         title="Motivos de gasto"
-        subtitle={q.isLoading ? 'Cargando…' : `${lista.length} conceptos · ${principales} motivos principales`}
+        subtitle={q.isLoading ? 'Cargando…' : `${lista.length} registros · ${principales} motivos principales`}
         actions={
           <>
-            <MenuOtros opciones={[
-              { label: 'Exportar Excel', detalle: `${visibles.length} conceptos`, icon: <FileSpreadsheet size={17} />, onSelect: exportar },
+            <AccionesCabecera etiqueta="Acciones de conceptos de gasto" acciones={[
+              { label: 'Exportar Excel', icon: <FileSpreadsheet size={17} />, tono: 'verde', onClick: exportar },
             ]} />
-            {puedeEscribir && <Button variant="primary" icon={<Plus size={16} />} onClick={() => setEditando({ item: null })}>Nuevo concepto</Button>}
+            {puedeEscribir && <Button variant="primary" icon={<Plus size={16} />} onClick={() => setEditando({ item: null })}>Nuevo</Button>}
           </>
         }
       />
@@ -87,40 +84,23 @@ export function CcMotivosGasto({ arriba }: { arriba: ReactNode }) {
                 ? <button type="button" className="placas-limpiar" onClick={() => setBusqueda('')}>Quitar búsqueda</button>
                 : puedeEscribir ? <>Crea el primero con <strong>Nuevo concepto</strong>.</> : 'Aún no hay conceptos registrados.'}
             </EmptyState>
-          ) : grupos.map(g => (
-            <section key={clave(g.titulo)} aria-label={g.titulo} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s-2)' }}>
-              <h3 style={{
-                margin: '0 var(--s-2)', fontSize: '0.75rem', fontWeight: 600, letterSpacing: '0.04em',
-                textTransform: 'uppercase', color: 'var(--label-2)',
-              }}>
-                {g.titulo} · {g.items.length}
-              </h3>
-              <div className="tarjeta__lista">
-                {g.items.map(m => {
-                  const activo = String(m.estado).toUpperCase() === 'ACTIVO';
-                  const centro = m.centro_costo_codigo;
-                  return (
-                    <button key={String(m.id)} type="button" className="mov-fila"
-                      style={{ background: 'none', border: 0, font: 'inherit', color: 'inherit', cursor: puedeEscribir ? 'pointer' : 'default' }}
-                      onClick={() => { if (puedeEscribir) { haptic('selection'); setEditando({ item: m }); } }}>
-                      <div className="mov-fila__icon" style={{ background: 'var(--fill)', color: 'var(--label-2)' }}><Tags size={17} /></div>
-                      <div className="mov-fila__cuerpo">
-                        <span className="mov-fila__titulo">{m.sub_motivo}</span>
-                        <span className="mov-fila__sub">
-                          {centro
-                            ? `Centro ${centro}${nombreCentro.get(centro) ? ` · ${nombreCentro.get(centro)}` : ''}`
-                            : 'Sin centro de costos sugerido'}
-                        </span>
-                      </div>
-                      <div className="mov-fila__derecha">
-                        <Badge tone={activo ? 'green' : 'gray'}>{activo ? 'Activo' : 'Inactivo'}</Badge>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+          ) : (
+            <TablaRedimensionable id="motivos-gasto" columnas={COLUMNAS_MOTIVOS} ariaLabel="Conceptos de gasto" className="tabla-redim--compacta">
+              {visibles.map(m => {
+                const activo = String(m.estado).toUpperCase() === 'ACTIVO';
+                const centro = m.centro_costo_codigo;
+                return (
+                  <tr key={String(m.id)} className={puedeEscribir ? 'tabla-redim__fila--click' : undefined}
+                    onClick={puedeEscribir ? () => { haptic('selection'); setEditando({ item: m }); } : undefined}>
+                    <Celda><span className="cc-tenue">{m.motivo}</span></Celda>
+                    <Celda><span className="cc-nombre">{m.sub_motivo}</span></Celda>
+                    <Celda>{centro ? <><strong className="cc-codigo">{centro}</strong>{nombreCentro.get(centro) ? ` · ${nombreCentro.get(centro)}` : ''}</> : <span className="cc-tenue">Sin sugerencia</span>}</Celda>
+                    <Celda><Badge tone={activo ? 'green' : 'gray'}>{activo ? 'Activo' : 'Inactivo'}</Badge></Celda>
+                  </tr>
+                );
+              })}
+            </TablaRedimensionable>
+          )}
         </div>
       )}
 
