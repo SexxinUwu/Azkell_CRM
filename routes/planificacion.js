@@ -986,6 +986,16 @@ router.get('/km-historico', (req, res) => {
 // ============================================================
 // CONFIG MÉTRICA POR PLACA (km vs horas motor)
 // ============================================================
+router.get('/mantenimiento/estado-flota', async (req, res) => {
+    try {
+        const { calcularEstadoFlota } = require('../services/estado_flota');
+        const filas = await calcularEstadoFlota(req.db || defaultDb);
+        res.json({ ok: true, total: filas.length, data: filas });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err.message });
+    }
+});
+
 router.get('/config-metrica', (req, res) => {
     const tdb = (req && req.db) ? req.db : db;
     tdb.query(

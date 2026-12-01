@@ -423,6 +423,8 @@ module.exports = function globalRBAC(req, res, next) {
     else if (path.startsWith('/inspecciones-por-ot')) mod = ['insp', ...(req.method === 'GET' ? ['ot', 'trabajos_ot', 'mant_dashboard'] : [])];
     else if (path.startsWith('/inspecciones') || path.startsWith('/mantenimiento/inspecciones')) mod = ['insp'];
     // Kilometraje histórico diario de las unidades (Mantenimiento preventivo): antes lo leía cualquier sesión
+    // Estado de la flota (preventivos próximos y backlog por placa): lo ve quien ve Mantenimiento preventivo o el dashboard del taller
+    else if (path === '/mantenimiento/estado-flota') mod = ['fleet', 'mant_dashboard', 'otros_mant', 'plan'];
     else if (path === '/km-historico') mod = ['fleet', 'plan', 'cfg_fleetrun', 'gps', 'mant_dashboard', 'disponibilidad', 'insp'];
     // Siniestros y daños (Mantenimiento › Otros): su propio permiso
     // Situaciones del taller (Mantenimiento › Otros): antes sin regla y solo las creaba el administrador

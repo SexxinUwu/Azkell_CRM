@@ -1,0 +1,7 @@
+/* Estado de flota: listas numeradas dentro de cada celda */
+.ef-tabla .tabla-redim__celda.ef-celda { white-space: normal; vertical-align: top; line-height: 1.35; }
+.ef-lista { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 2px; }
+.ef-lista li { overflow-wrap: anywhere; }
+.ef-vencido { color: var(--red-ink, #ff6b6b); font-weight: 600; }
+.ef-porvencer { color: var(--amber-ink, #f5b94a); font-weight: 600; }
+.ef-vacio { color: var(--label-3); }
