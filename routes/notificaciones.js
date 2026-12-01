@@ -49,7 +49,7 @@ module.exports = (db) => {
   router.get('/notificaciones/canales', async (req, res) => {
     const pool = req.db || db;
     try {
-      const whatsapp = await notif.estadoWhatsapp();
+      const whatsapp = await notif.estadoWhatsapp(notif.instanciaDeDb(pool));
       const correo = { proveedor: await notif.proveedorCorreo(pool) };
       const sms = await notif.proveedorSms(pool);
       const claves = await leerClaves(pool, ['notif_sms_proveedor', 'notif_sms_activo', 'notif_email_proveedor']);

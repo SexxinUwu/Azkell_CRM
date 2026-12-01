@@ -58,6 +58,20 @@ function registrar(db, { canal, destino, evento, asunto, estado, error, ref }) {
 }
 
 // ── Canal WhatsApp (Evolution API) ─────────────────────────────────────────
+/**
+ * WhatsApp de la empresa a la que pertenece la base: «<empresa>_bot» (la misma regla del QR y de las órdenes de compra).
+ * Cada empresa vincula SU número; sin este paso todas enviaban (y mostraban estado) con el de la instancia por defecto.
+ */
+function instanciaDeDb(db) {
+  try {
+    const pool = (db && db.pool) || db;
+    const nombre = (pool && pool.config && pool.config.connectionConfig && pool.config.connectionConfig.database) || '';
+    const m = /^azkell_tenant_(.+)$/.exec(nombre);
+    if (m) return `${m[1]}_bot`;
+  } catch { /* sin base conocida */ }
+  return process.env.EVOLUTION_INSTANCE || 'marsisa_bot';
+}
+
 async function estadoWhatsapp(instancia) {
   const base = (process.env.EVOLUTION_API_URL || 'http://82.39.109.226:8085').replace(/\/$/, '');
   const key = process.env.EVOLUTION_API_KEY || 'AZKELL_ERP_WA_SECRET_2026';
@@ -178,7 +192,7 @@ async function enviar(db, { canal, destino, asunto, texto, evento }) {
     if (!CANALES.includes(canal)) throw new Error('Canal no válido');
     if (!destino) throw new Error('Falta el destinatario');
     let ref = null;
-    if (canal === 'whatsapp') ref = await enviarWhatsapp(destino, texto);
+    if (canal === 'whatsapp') ref = await enviarWhatsapp(destino, texto, instanciaDeDb(db));
     if (canal === 'email') ref = await enviarCorreo(db, destino, asunto || 'Notificación del ERP', texto);
     if (canal === 'sms') ref = await enviarSms(db, destino, texto);
     if (canal === 'push') {
@@ -291,4 +305,4 @@ async function disparar(db, evento, { asunto, texto, excluir = [] }) {
   return { enviados: resultados.filter(r => r.ok).length, fallidos: resultados.filter(r => !r.ok).length };
 }
 
-module.exports = { CANALES, EVENTOS, estadoWhatsapp, enviar, disparar, reglasDe, proveedorSms, proveedorCorreo, smsConfigurado, aPeru, correosConPermiso };
+module.exports = { CANALES, EVENTOS, instanciaDeDb, estadoWhatsapp, enviar, disparar, reglasDe, proveedorSms, proveedorCorreo, smsConfigurado, aPeru, correosConPermiso };
