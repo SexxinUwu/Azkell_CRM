@@ -44,11 +44,11 @@ function Dato({ etiqueta, valor, mono }: { etiqueta: string; valor: unknown; mon
 function Persona({ rol, nombre, firma }: { rol: string; nombre: string; firma?: string | null }) {
   return (
     <div className="ced-persona">
-      <span className="ced-dato__etq">{rol}</span>
-      <strong className="ced-persona__nombre">{nombre || '—'}</strong>
       <div className="ced-persona__firma">
         {firma ? <img src={firma} alt={`Firma de ${nombre}`} /> : <span>Sin firma</span>}
       </div>
+      <strong className="ced-persona__nombre">{nombre || '—'}</strong>
+      <span className="ced-persona__rol">{rol}</span>
     </div>
   );
 }
@@ -57,15 +57,21 @@ function Persona({ rol, nombre, firma }: { rol: string; nombre: string; firma?: 
 export function CeDetalle({ acta, ocupado, puedeEditar, onClose, onEditar, onPdf, onWhatsApp }: Props) {
   const reducir = useReducedMotion();
   const [filtro, setFiltro] = useState<Filtro>('todas');
+  const [verTodas, setVerTodas] = useState(false);
   const [visor, setVisor] = useState<number | null>(null);
   const plantillaQ = useQuery({ queryKey: ['flota', 'ce-plantilla'], queryFn: cargarPlantilla, staleTime: 5 * 60_000, enabled: !!acta });
   const grupos = plantillaQ.data ?? PLANTILLA_FABRICA;
 
   const resumen = useMemo(() => resumenActa(acta ? leerPartes(acta.inventario_partes_json) : {}, grupos), [acta, grupos]);
-  const visibles = useMemo(() => (filtro === 'todas'
-    ? resumen.grupos
-    : resumen.grupos.map(g => ({ ...g, items: g.items.filter(i => i.estado !== 'B') })).filter(g => g.items.length > 0)),
-  [resumen, filtro]);
+  const novedades = resumen.regulares + resumen.malos;
+  // Con novedades se ven primero; las partes en buen estado quedan al final de cada categoría
+  const visibles = useMemo(() => {
+    const orden = { M: 0, R: 1, B: 2 } as const;
+    const grupos = resumen.grupos.map(g => ({ ...g, items: [...g.items].sort((a, b) => orden[a.estado] - orden[b.estado]) }));
+    return filtro === 'todas' ? grupos : grupos.map(g => ({ ...g, items: g.items.filter(i => i.estado !== 'B') })).filter(g => g.items.length > 0);
+  }, [resumen, filtro]);
+  // Si todo está bien, la lista queda plegada hasta que la pidan
+  const plegado = resumen.total > 0 && novedades === 0 && !verTodas;
 
   const estado = estadoActa(resumen.malos);
   const pct = (n: number) => (resumen.total ? (n / resumen.total) * 100 : 0);
@@ -78,12 +84,12 @@ export function CeDetalle({ acta, ocupado, puedeEditar, onClose, onEditar, onPdf
   const subtitulo = acta ? [clase, tipo && tipo.toLowerCase() !== clase.toLowerCase() ? tipo : '', acta.color].filter(Boolean).join(' · ') : '';
 
   return (
-    <Sheet open={!!acta} onClose={onClose} ancho anclaAbajo ligera title={acta ? `Acta ${acta.numero_inventario || acta.id}` : ''}
+    <Sheet open={!!acta} onClose={() => { setVerTodas(false); setFiltro('todas'); onClose(); }} ancho anclaAbajo ligera title={acta ? `Acta ${acta.numero_inventario || acta.id}` : ''}
       footer={acta ? (
         <>
-          <Button variant="secondary" icon={<FilePdf size={16} />} disabled={ocupado} onClick={() => onPdf(acta)}>PDF</Button>
-          <Button variant="secondary" icon={<MessageCircle size={16} />} disabled={ocupado} onClick={() => onWhatsApp(acta)}>WhatsApp</Button>
-          {puedeEditar && <Button variant="primary" icon={<Pencil size={16} />} disabled={ocupado} onClick={() => onEditar(acta)}>Editar acta</Button>}
+          <Button variant="plain" icon={<FilePdf size={16} />} disabled={ocupado} onClick={() => onPdf(acta)}>PDF</Button>
+          <Button variant="plain" icon={<MessageCircle size={16} />} disabled={ocupado} onClick={() => onWhatsApp(acta)}>WhatsApp</Button>
+          {puedeEditar && <Button variant="accent" icon={<Pencil size={16} />} disabled={ocupado} onClick={() => onEditar(acta)}>Editar acta</Button>}
         </>
       ) : undefined}>
       {acta && (
@@ -132,20 +138,26 @@ export function CeDetalle({ acta, ocupado, puedeEditar, onClose, onEditar, onPdf
           <section className="ced-bloque">
             <h3 className="ced-titulo">Entrega y recepción</h3>
             <div className="ced-personas">
-              <Persona rol="Entregado por · Control de flota" nombre={acta.quien_entrega} firma={acta.firma_entrega} />
-              <Persona rol="Recibido por · Conductor asignado" nombre={acta.quien_recibe} firma={acta.firma_recibe} />
+              <Persona rol="Entregó · Control de flota" nombre={acta.quien_entrega} firma={acta.firma_entrega} />
+              <Persona rol="Recibió · Conductor asignado" nombre={acta.quien_recibe} firma={acta.firma_recibe} />
             </div>
           </section>
 
           <section className="ced-bloque">
             <div className="ced-titulo-fila">
               <h3 className="ced-titulo">Inventario de partes</h3>
-              {resumen.regulares + resumen.malos > 0 && (
+              {novedades > 0 && (
                 <SegmentedControl<Filtro> label="Filtrar partes" value={filtro} onChange={setFiltro}
-                  options={[{ value: 'todas', label: 'Todas' }, { value: 'novedades', label: `Con novedades (${resumen.regulares + resumen.malos})` }]} />
+                  options={[{ value: 'todas', label: 'Todas' }, { value: 'novedades', label: `Con novedades (${novedades})` }]} />
               )}
             </div>
-            {visibles.length === 0 ? (
+            {plegado ? (
+              <div className="ced-todo-ok">
+                <ShieldCheck size={18} aria-hidden />
+                <span>Las {resumen.total} partes revisadas están en buen estado.</span>
+                <Button variant="plain" size="sm" onClick={() => setVerTodas(true)}>Ver las {resumen.total}</Button>
+              </div>
+            ) : visibles.length === 0 ? (
               <p className="ced-vacio">{resumen.total === 0 ? 'No se calificó ninguna parte en esta acta.' : 'Todas las partes están en buen estado.'}</p>
             ) : (
               <div className="ced-cats">
@@ -188,10 +200,12 @@ export function CeDetalle({ acta, ocupado, puedeEditar, onClose, onEditar, onPdf
             </section>
           )}
 
-          <section className="ced-bloque">
-            <h3 className="ced-titulo">Observaciones</h3>
-            <p className={`ced-obs${acta.observaciones ? '' : ' ced-obs--vacia'}`}>{acta.observaciones || 'Sin observaciones registradas.'}</p>
-          </section>
+          {String(acta.observaciones ?? '').trim() && (
+            <section className="ced-bloque">
+              <h3 className="ced-titulo">Observaciones</h3>
+              <p className="ced-obs">{acta.observaciones}</p>
+            </section>
+          )}
         </div>
       )}
     </Sheet>
