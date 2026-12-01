@@ -374,8 +374,9 @@ module.exports = function globalRBAC(req, res, next) {
         if (req.user && req.user.rol && req.user.rol.toLowerCase().includes('conductor')) {
             return next();
         }
-        // Generar OT desde el checklist crea órdenes de trabajo: pide el permiso de OT
-        if (/\/generar-ots$/.test(path)) mod = ['ot', ...compat('trabajos_ot', 'status_rampa', 'checklist')];
+        // Generar OT desde el checklist crea órdenes de trabajo: pide SOLO el permiso de OT (crear). Antes también bastaba tener «checklist»
+        // (Reporte de Fallas), y quien solo podía reportar fallas terminaba creando OT.
+        if (/\/generar-ots$/.test(path)) mod = ['ot'];
         else {
             mod = ['checklist', ...leer('ot', 'seguridad_unidades')];
             // Quitar una falla o restaurar la configuración es una edición del checklist
