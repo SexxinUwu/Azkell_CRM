@@ -387,11 +387,11 @@
 .escena--banda .escena__linea, .escena--banda .escena__pista::before, .escena--banda .escena__suelo::before,
 .escena--banda .escena__postes, .escena--banda .escena__lomas, .escena--banda .escena__arbustos,
 .escena--banda .escena__ojos, .escena--banda .escena__huellas, .escena--banda .escena__berma { animation: none; }
-.escena--banda .escena__montes { height: 58%; }
+.escena--banda .escena__montes { height: 66%; }
 .escena--banda .escena__lomas { height: 16%; }
 .escena--banda .escena__astro { width: 38px; box-shadow: 0 0 24px 6px var(--astro-halo), 0 0 80px 30px var(--astro-halo); }
 .escena--banda .camion,
-.escena--banda.escena .camion { left: auto; right: 4%; bottom: calc(var(--pista) * 0.32); width: clamp(170px, 24vw, 300px); max-width: none; }
+.escena--banda.escena .camion { left: auto; right: 4%; bottom: calc(var(--pista) * 0.32); width: clamp(200px, 28vw, 320px); max-width: none; }
 /* Llegando: las ruedas giran y la carrocería se mece; estacionado: todo quieto */
 .escena--banda .camion--estacionado .camion__rin,
 .escena--banda .camion--estacionado .camion__svg { animation: none; }
