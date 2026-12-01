@@ -366,8 +366,12 @@ module.exports = (db, logAudit, _generarCodigoAlmacen) => {
         });
     });
 
+    // Quién hace cada cosa se toma de la sesión: nunca queda anónimo ni depende de lo que envíe la pantalla
+    const quienEs = (req, respaldo) => String((req.user && (req.user.nombre || req.user.correo)) || respaldo || '').trim().slice(0, 150) || null;
+
     router.post('/ordenes-trabajo', (req, res) => {
-        const { placa, estado, fecha_ingreso, creado_por, detalles_json, id_rampa } = req.body;
+        const { placa, estado, fecha_ingreso, detalles_json, id_rampa } = req.body;
+        const creado_por = quienEs(req, req.body.creado_por);
         if (!placa) return res.status(400).json({ error: 'placa es requerida' });
         const anio = new Date().getFullYear();
         const detJson = typeof detalles_json === 'string' ? detalles_json : JSON.stringify(detalles_json || {});
@@ -424,7 +428,8 @@ module.exports = (db, logAudit, _generarCodigoAlmacen) => {
         const targetDb = req.db || db;
 
         if (accion === 'iniciar') {
-            const { iniciado_por, fecha_inicio } = req.body;
+            const { fecha_inicio } = req.body;
+            const iniciado_por = quienEs(req, req.body.iniciado_por);
             let q = "UPDATE ordenes_trabajo SET estado='En Proceso', fecha_inicio_ot=CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '-05:00'), iniciado_por=? WHERE ticket_entrada=?";
             let params = [iniciado_por || null, ticketId];
 
@@ -450,7 +455,8 @@ module.exports = (db, logAudit, _generarCodigoAlmacen) => {
         }
 
         if (accion === 'pausar') {
-            const { motivo, pausado_por } = req.body;
+            const { motivo } = req.body;
+            const pausado_por = quienEs(req, req.body.pausado_por);
             if (!motivo || !motivo.trim()) return res.status(400).json({ error: 'El motivo de pausa es requerido' });
             targetDb.query('SELECT fecha_pausa1,fecha_pausa2,fecha_pausa3 FROM ordenes_trabajo WHERE ticket_entrada=?', [ticketId], (err, rows) => {
                 if (err) return res.status(500).json({ error: err.message });
@@ -548,7 +554,8 @@ module.exports = (db, logAudit, _generarCodigoAlmacen) => {
         }
 
         if (accion === 'cerrar') {
-            const { comentario_cierre, cerrado_por, motivos_checklist, km_actual } = req.body;
+            const { comentario_cierre, motivos_checklist, km_actual } = req.body;
+            const cerrado_por = quienEs(req, req.body.cerrado_por);
             targetDb.query('SELECT detalles_json, placa FROM ordenes_trabajo WHERE ticket_entrada = ?', [ticketId], async (err, rows) => {
                 if (err) return res.status(500).json({ error: err.message });
                 if (!rows.length) return res.status(404).json({ error: 'OT no encontrada' });

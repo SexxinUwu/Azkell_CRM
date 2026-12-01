@@ -39,6 +39,8 @@ export interface OrdenTrabajo {
   cerrado_por?: string | null;
   rampa_origen?: string | null;
   iniciado_por?: string | null;
+  /** Quién creó la OT (lo toma el servidor de la sesión) */
+  creado_por?: string | null;
   costo_total_pen?: number | null;
   /** El servidor lo marca cuando el reporte de falla original de la OT ya no existe */
   reporte_desvinculado?: boolean;

@@ -30,6 +30,12 @@ import { abrirPdfReportesOT } from './exportarPDFOT';
 import { LogoArchivo } from './NeumaticosRequerimiento';
 
 // ─── Tabla de OT: columnas que se pueden ocultar y tamaño de la tabla (se recuerdan en este dispositivo) ───
+/** Las OT anteriores a este control quedaron con "Sistema" o vacío: se dice claro, no se inventa un nombre */
+const usuarioCreacion = (v: string | null | undefined) => {
+  const t = String(v ?? '').trim();
+  return !t || t.toLowerCase() === 'sistema' ? <span style={{ color: 'var(--label-2)' }}>Sin registro</span> : t;
+};
+
 const COLUMNAS_OT: Array<ColumnaTabla & { fija?: boolean }> = [
   { id: 'acciones', titulo: 'Acciones', ancho: 196, minimo: 196, alinear: 'center', fija: true },
   { id: 'ot', titulo: 'N° OT', ancho: 112, minimo: 90, fija: true },
@@ -41,6 +47,7 @@ const COLUMNAS_OT: Array<ColumnaTabla & { fija?: boolean }> = [
   { id: 'rampa', titulo: 'Estado de rampa', ancho: 110, minimo: 84 },
   { id: 'motivo', titulo: 'Motivo de ingreso', ancho: 260, minimo: 120 },
   { id: 'costo', titulo: 'Costo total', ancho: 104, minimo: 84, alinear: 'right' },
+  { id: 'creador', titulo: 'Usuario de creación', ancho: 200, minimo: 120 },
   { id: 'ver', titulo: 'Ver', ancho: 48, minimo: 44, alinear: 'center', fija: true },
 ];
 const CLAVE_COLS_OT = 'fleet_ot_columnas_ocultas';
@@ -471,6 +478,7 @@ export function OrdenesTrabajoPage() {
                       rampa: <Celda key="rampa">{String(o.situacion ?? '—')}</Celda>,
                       motivo: <Celda key="motivo" className="otl-celda-motivo">{obs || '—'}</Celda>,
                       costo: <Celda key="costo" mono alinear="right" className="otl-celda-costo">{formatSoles(Number(o.costo_total_pen ?? o.costo_total ?? 0) || 0)}</Celda>,
+                      creador: <Celda key="creador">{usuarioCreacion(o.creado_por)}</Celda>,
                       ver: <Celda key="ver" alinear="center"><button type="button" className="otl-ver" aria-label={`Ver ${otId(o)}`} title="Ver OT" onClick={e => { e.stopPropagation(); haptic('selection'); setSeleccionada(o); }}><Eye size={16} /></button></Celda>,
                     };
                     return (
