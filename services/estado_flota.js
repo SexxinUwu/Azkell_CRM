@@ -34,6 +34,19 @@ function estadoDe(f, uts, esHoras, kmGps, umbrales) {
 const tiempo = f => (f ? new Date(f).getTime() : 0);
 const idNum = r => parseInt((String(r.idRegistro || '').match(/\d+$/) || ['0'])[0], 10);
 
+const DIA = 86_400_000;
+const aDia = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null; };
+
+/** Estado de una inspección: días que faltan (negativo = vencida) y texto claro; sin fecha → «Sin registro» */
+function estadoInspeccion(venceIso, hoyMs) {
+    const v = aDia(venceIso);
+    if (v === null) return { dias: null, estado: 'sin_registro', texto: 'Sin registro', vence: '' };
+    const dias = Math.round((v - hoyMs) / DIA);
+    const plural = n => `${n} ${n === 1 ? 'día' : 'días'}`;
+    const texto = dias > 0 ? `Falta ${plural(dias)}` : dias === 0 ? 'Vence hoy' : `Venció hace ${plural(-dias)}`;
+    return { dias, estado: dias < 0 ? 'vencida' : dias <= 7 ? 'por_vencer' : 'vigente', texto, vence: String(venceIso).slice(0, 10) };
+}
+
 /** @param pool pool de la empresa (con .promise() o ya con promesas) */
 async function calcularEstadoFlota(pool) {
     const p = typeof pool.promise === 'function' ? pool.promise() : pool;
@@ -51,6 +64,20 @@ async function calcularEstadoFlota(pool) {
     const [bl] = await p.query(
         `SELECT backlog_id, placa, tema, tarea, estado, fecha_reporte, ticket_ot FROM ot_backlog
          WHERE estado NOT IN (${FINALIZADOS.map(() => '?').join(',')}) ORDER BY placa, fecha_reporte, id`, FINALIZADOS);
+
+    // Última inspección mecánica (inspecciones: fecha + días propuestos) y neumática (neumaticos_inspecciones: fecha próxima) por placa
+    const [insM] = await p.query(
+        `SELECT placa, DATE_FORMAT(fecha_ingreso, '%Y-%m-%d') AS f, dias_propuestos FROM inspecciones WHERE fecha_ingreso IS NOT NULL ORDER BY fecha_ingreso, id`)
+        .catch(() => [[]]);
+    const [insN] = await p.query(
+        `SELECT placa, DATE_FORMAT(fecha_inspeccion, '%Y-%m-%d') AS f, DATE_FORMAT(fecha_proxima, '%Y-%m-%d') AS prox, dias_propuestos
+         FROM neumaticos_inspecciones WHERE fecha_inspeccion IS NOT NULL ORDER BY fecha_inspeccion, id_inspeccion`)
+        .catch(() => [[]]);
+    const sumar = (f, d) => { const t = aDia(f); return t === null ? '' : new Date(t + (Number(d) || 30) * DIA).toISOString().slice(0, 10); };
+    const mecDe = new Map(), neuDe = new Map();
+    for (const r of insM) mecDe.set(limpia(r.placa), sumar(r.f, r.dias_propuestos));
+    for (const r of insN) neuDe.set(limpia(r.placa), r.prox || sumar(r.f, r.dias_propuestos));
+    const hoyLima = aDia(new Date(Date.now() - 5 * 3_600_000).toISOString());
 
     const snapDe = new Map();
     for (const s of snaps) snapDe.set(limpia(s.placa), s);
@@ -105,6 +132,7 @@ async function calcularEstadoFlota(pool) {
             n: i + 1, placa: pl.placa, empresa: pl.cliente || '', tipo: pl.tipo || '', sub_tipo: pl.sub_tipo || '', uts: pl.uts || '',
             marca: pl.marca || '', modelo: pl.modelo_uts || '',
             estado_preventivo: peor === 'vigente' ? 'al_dia' : peor, mps, backlog,
+            insp_mecanica: estadoInspeccion(mecDe.get(k), hoyLima), insp_neumatica: estadoInspeccion(neuDe.get(k), hoyLima),
         };
     });
 }
@@ -130,9 +158,9 @@ const ESTADO_TEXTO = { vencido: 'Vencido', por_vencer: 'Por vencer', al_dia: 'Al
 /** Forma de hoja de cálculo: encabezados y filas de texto */
 function aHoja(filas) {
     return {
-        encabezados: ['#', 'Placa', 'Empresa', 'Tipo de unidad', 'Estado preventivo', 'Mantenimiento preventivo', 'Backlog', 'Pendientes'],
+        encabezados: ['#', 'Placa', 'Empresa', 'Tipo de unidad', 'Estado preventivo', 'Mantenimiento preventivo', 'Backlog', 'Pendientes', 'Inspección mecánica', 'Inspección neumática'],
         filas: filas.map(f => [f.n, f.placa, f.empresa, f.tipo, ESTADO_TEXTO[f.estado_preventivo],
-            textoMps(f.mps) || (f.estado_preventivo === 'al_dia' ? 'Al día' : ''), textoBacklog(f.backlog), f.backlog.length]),
+            textoMps(f.mps) || (f.estado_preventivo === 'al_dia' ? 'Al día' : ''), textoBacklog(f.backlog), f.backlog.length, f.insp_mecanica.texto, f.insp_neumatica.texto]),
     };
 }
 
