@@ -113,12 +113,10 @@ export function LoginPage() {
 
   return (
     <div className="login login-backdrop">
-      <span className="login__glow login__glow--a" aria-hidden />
-      <span className="login__glow login__glow--b" aria-hidden />
 
       <motion.div
         ref={cardRef}
-        className="login__card glass"
+        className="login__card"
         initial={{ opacity: 0, y: 16, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={spring}
@@ -141,7 +139,7 @@ export function LoginPage() {
             ) : (
               <motion.div key="new" className="login__heading" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={springSnappy}>
                 <h1 className="t-title1">Inicia sesión</h1>
-                <p className="login__subtitle">{empresa}</p>
+                <p className="login__subtitle login__empresa">{empresa}</p>
               </motion.div>
             )}
           </AnimatePresence>

@@ -135,8 +135,6 @@ function FarewellOverlay({ name, done, onEnd }: Farewell & { onEnd: () => void }
     >
       {/* El fondo del login cubre la app */}
       <motion.div className="welcome__backdrop login-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.36, ease: 'easeOut' }}>
-        <span className="login__glow login__glow--a" />
-        <span className="login__glow login__glow--b" />
       </motion.div>
 
       {/* La app se recoge en el ícono → el ícono se vuelve la tarjeta del login */}

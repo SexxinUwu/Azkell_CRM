@@ -27,8 +27,6 @@ export function LiteSplash({ saludo, etiqueta, saliendo, onTap }: {
       aria-label={etiqueta}
     >
       <div className="welcome__backdrop login-backdrop">
-        <span className="login__glow login__glow--a" />
-        <span className="login__glow login__glow--b" />
       </div>
       <div className="welcome__card">
         <span className="welcome__tile" />
