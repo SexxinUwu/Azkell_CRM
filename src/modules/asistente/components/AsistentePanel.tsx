@@ -222,7 +222,7 @@ function Panel({ onClose, turns, busy, text, onText, onSend, onReset, onRetry, s
             </button>
           </form>
           <p className="asistente__nota" role={voz.aviso ? 'alert' : undefined}>
-            {voz.aviso ?? 'Solo responde sobre Azkell Fleet. Los datos y reportes usan tus permisos.'}
+            {voz.aviso ?? 'Solo responde sobre Azkell Fleet. Los datos y reportes usan tus permisos. Tus consultas quedan registradas.'}
           </p>
         </div>
       </motion.aside>

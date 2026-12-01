@@ -64,7 +64,7 @@ module.exports = function globalRBAC(req, res, next) {
 
     // SOLO ADMINISTRADOR (no se asignan en los roles): usuarios, roles, auditoría, API y desarrolladores, empresa,
     // notificaciones e integraciones. Quien no es administrador recibe 403 aunque su rol tenga el resto de permisos.
-    const SOLO_ADMIN = ['/usuario', '/roles', '/audit', '/log-auditoria', '/notificaciones', '/integraciones', '/sire', '/docs-externos', '/empresa', '/sistema/empresa', '/sistema/api-keys', '/sistema/webhooks'];
+    const SOLO_ADMIN = ['/usuario', '/roles', '/audit', '/log-auditoria', '/notificaciones', '/integraciones', '/sire', '/docs-externos', '/empresa', '/sistema/empresa', '/sistema/api-keys', '/sistema/webhooks', '/sistema/asistente-uso'];
     if (SOLO_ADMIN.some(ip => path.startsWith(ip))) {
         // Rol «Sistemas»: abre estas secciones SIN ser administrador (en el resto del sistema se comporta como cualquier rol). La marca solo se pone en la base de datos.
         if (p.sistemas === true) return next();

@@ -6,6 +6,13 @@
 const PRECIO_ENTRADA = Number(process.env.ASISTENTE_PRECIO_ENTRADA_USD) || 0.10;
 const PRECIO_SALIDA = Number(process.env.ASISTENTE_PRECIO_SALIDA_USD) || 0.40;
 
+/** Fecha y hora de Lima como «AAAA-MM-DD HH:MM:SS.mmm» (no depende de la zona horaria de la base) */
+function ahoraLima() {
+    const d = new Date();
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(d).replace(',', '');
+    return `${f}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+}
+
 const tope = (v, n) => (v == null ? null : String(v).slice(0, n));
 const jsonTope = (v, n) => { try { const s = JSON.stringify(v); return s.length > n ? s.slice(0, n) + '…[recortado]' : s; } catch { return null; } };
 
@@ -63,12 +70,12 @@ async function registrarUso(db, reg) {
         const c = clasificar(reg);
         await p.query(
             `INSERT INTO asistente_uso
-             (usuario_id, usuario_nombre, usuario_correo, rol, origen, pregunta, pregunta_enviada, historial_n, respuesta, estado,
+             (creado_en, usuario_id, usuario_nombre, usuario_correo, rol, origen, pregunta, pregunta_enviada, historial_n, respuesta, estado,
               categoria, subcategoria, alerta, herramientas_json, llamadas_json, modelo, rondas,
               tokens_entrada, tokens_salida, tokens_pensamiento, tokens_total, costo_usd, duracion_ms, http_status, error_mensaje,
               reporte_tipo, reporte_formato, reporte_desde, reporte_hasta, consultas_dia, ip, user_agent)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [tope(reg.usuarioId, 80), tope(reg.usuarioNombre, 150), tope(reg.usuarioCorreo, 150), tope(reg.rol, 100), reg.origen || 'chat',
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [reg.creadoEn || ahoraLima(), tope(reg.usuarioId, 80), tope(reg.usuarioNombre, 150), tope(reg.usuarioCorreo, 150), tope(reg.rol, 100), reg.origen || 'chat',
              reg.mensaje == null ? null : String(reg.mensaje).slice(0, 5000), reg.mensajeEnviado == null ? null : String(reg.mensajeEnviado).slice(0, 20000),
              reg.historialN || 0, reg.respuesta == null ? null : String(reg.respuesta).slice(0, 200000), reg.estado || 'ok',
              c.categoria, tope(c.subcategoria, 200), tope(c.alerta, 400),

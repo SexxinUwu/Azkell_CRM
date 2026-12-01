@@ -214,3 +214,45 @@ model SolicitudHistorial {
   @@index([solicitud_id], map: "idx_solicitud_hist")
   @@map("solicitudes_historial")
 }
+
+model AsistenteUso {
+  id                 BigInt   @id @default(autoincrement())
+  creado_en          DateTime @default(now()) @db.DateTime(3)
+  usuario_id         String?  @db.VarChar(80)
+  usuario_nombre     String?  @db.VarChar(150)
+  usuario_correo     String?  @db.VarChar(150)
+  rol                String?  @db.VarChar(100)
+  origen             String   @default("chat") @db.VarChar(20)
+  pregunta           String?  @db.Text
+  pregunta_enviada   String?  @db.Text
+  historial_n        Int      @default(0)
+  respuesta          String?  @db.MediumText
+  estado             String   @default("ok") @db.VarChar(20)
+  categoria          String   @default("duda_sistema") @db.VarChar(30)
+  subcategoria       String?  @db.VarChar(200)
+  alerta             String?  @db.VarChar(400)
+  herramientas_json  String?  @db.LongText
+  llamadas_json      String?  @db.LongText
+  modelo             String?  @db.VarChar(80)
+  rondas             Int      @default(0)
+  tokens_entrada     Int      @default(0)
+  tokens_salida      Int      @default(0)
+  tokens_pensamiento Int      @default(0)
+  tokens_total       Int      @default(0)
+  costo_usd          Decimal  @default(0.000000) @db.Decimal(12, 6)
+  duracion_ms        Int      @default(0)
+  http_status        Int?
+  error_mensaje      String?  @db.VarChar(500)
+  reporte_tipo       String?  @db.VarChar(40)
+  reporte_formato    String?  @db.VarChar(10)
+  reporte_desde      String?  @db.VarChar(12)
+  reporte_hasta      String?  @db.VarChar(12)
+  consultas_dia      Int?
+  ip                 String?  @db.VarChar(64)
+  user_agent         String?  @db.VarChar(300)
+
+  @@index([creado_en], map: "idx_asistente_uso_fecha")
+  @@index([usuario_id, creado_en], map: "idx_asistente_uso_usuario")
+  @@index([categoria, creado_en], map: "idx_asistente_uso_categoria")
+  @@map("asistente_uso")
+}

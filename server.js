@@ -2621,6 +2621,8 @@ app.use('/api', globalRBAC);
 app.use('/api', etiquetasRoutes.usuario);
 // Sistema › API y desarrolladores (llaves y webhooks): exige sesión y permiso de administración (rbac.js)
 app.use('/api', apiGatewayGestionRouter);
+// Sistema › Uso de la IA (solo Administrador y Sistemas, rbac.js): análisis del registro del asistente
+app.use('/api/sistema/asistente-uso', require('./routes/asistente-uso-admin')(db));
 
 // Token de la sesión de la petición: cookie HttpOnly primero, luego Authorization: Bearer (apps nativas).
 function tokenDeSesion(req) {
