@@ -113,7 +113,7 @@ export function ChecklistPage() {
   const puedeCrear = can('checklist.crear');
   const permisos: Permisos = {
     editar: can('checklist.editar', 'checklist.crear'),
-    ots: puedeCrear,
+    ots: can('ot.crear'), // generar OT desde un reporte pide crear en Órdenes de trabajo (el servidor lo exige igual)
     eliminar: can('checklist.eliminar'),
   };
 
