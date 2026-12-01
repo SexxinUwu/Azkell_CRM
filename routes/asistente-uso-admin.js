@@ -5,7 +5,10 @@
 //   GET /api/sistema/asistente-uso/registros/:id                               → una interacción con TODO su detalle (queda en la auditoría)
 const express = require('express');
 const { audit: auditar, actorFrom: actorDe } = require('../services/auditoria');
-const { PRECIO_ENTRADA, PRECIO_SALIDA } = require('../services/asistente_uso');
+const { PRECIO_ENTRADA, PRECIO_SALIDA, NOMBRE_ORIGEN } = require('../services/asistente_uso');
+
+/** Modelos configurados (misma cadena que usa el asistente y las lecturas con IA) */
+const modelosConfigurados = () => { try { return require('./asistente').MODELOS || []; } catch { return []; } };
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const CATEGORIAS = ['consulta_datos', 'duda_sistema', 'reporte', 'lectura_documento', 'fuera_de_tema', 'abuso', 'error', 'limite'];
@@ -73,8 +76,40 @@ module.exports = function (defaultDb) {
             const [herramientas] = await p.query(
                 `SELECT subcategoria AS herramientas, COUNT(*) AS n FROM asistente_uso WHERE ${cond} AND categoria = 'consulta_datos' AND subcategoria IS NOT NULL
                  GROUP BY subcategoria ORDER BY n DESC LIMIT 20`, [r.ini, r.fin]);
+            // Para qué se usa: cada función del sistema (chat, lecturas de documentos, reportes)
+            const [funciones] = await p.query(
+                `SELECT origen, COUNT(*) AS n, COUNT(DISTINCT usuario_id) AS personas, SUM(tokens_total) AS tokens, SUM(costo_usd) AS costo,
+                        SUM(estado = 'ok' OR estado = 'fuera_tema') AS ok, ROUND(AVG(duracion_ms)) AS ms
+                 FROM asistente_uso WHERE ${cond} GROUP BY origen ORDER BY n DESC`, [r.ini, r.fin]);
+            // Cada intento con cada modelo (de llamadas_json): cuántas veces respondió, cuántas falló por cuota o por error, tiempos y tokens
+            const [intentos] = await p.query(
+                `SELECT llamadas_json FROM asistente_uso WHERE ${cond} AND llamadas_json IS NOT NULL ORDER BY id DESC LIMIT 50000`, [r.ini, r.fin]);
+            const porModelo = {};
+            for (const fila of intentos) {
+                let lista = [];
+                try { lista = JSON.parse(fila.llamadas_json) || []; } catch { lista = []; }
+                for (const l of lista) {
+                    const m = porModelo[l.modelo] || (porModelo[l.modelo] = { modelo: l.modelo, intentos: 0, respondio: 0, cuota_agotada: 0, otros_errores: 0, ms_total: 0, tokens: 0 });
+                    m.intentos++;
+                    if (Number(l.estado) === 200) { m.respondio++; m.ms_total += Number(l.ms) || 0; m.tokens += (Number(l.tokens_entrada) || 0) + (Number(l.tokens_salida) || 0) + (Number(l.tokens_pensamiento) || 0); }
+                    else if (Number(l.estado) === 429 || l.estado === 'agotado_hoy') m.cuota_agotada++;
+                    else m.otros_errores++;
+                }
+            }
+            const configurados = modelosConfigurados();
+            for (const m of configurados) if (!porModelo[m]) porModelo[m] = { modelo: m, intentos: 0, respondio: 0, cuota_agotada: 0, otros_errores: 0, ms_total: 0, tokens: 0 };
+            const totalRespondio = Object.values(porModelo).reduce((a, m) => a + m.respondio, 0);
+            const ias = Object.values(porModelo).map(m => ({
+                modelo: m.modelo, configurado: configurados.includes(m.modelo), orden: configurados.indexOf(m.modelo) + 1 || null,
+                intentos: m.intentos, respondio: m.respondio, cuota_agotada: m.cuota_agotada, otros_errores: m.otros_errores,
+                porcentaje: totalRespondio ? Math.round((m.respondio / totalRespondio) * 1000) / 10 : 0,
+                ms: m.respondio ? Math.round(m.ms_total / m.respondio) : null, tokens: m.tokens,
+            })).sort((a, b) => b.respondio - a.respondio || (a.orden || 99) - (b.orden || 99));
+
             res.json({
                 ok: true, desde: r.desde, hasta: r.hasta, categorias: CATEGORIAS,
+                proveedor_ia: 'Google Gemini', ias, respuestas_de_ia: totalRespondio,
+                funciones: funciones.map(f => ({ ...f, nombre: NOMBRE_ORIGEN[f.origen] || f.origen, usa_ia: !['reporte_directo', 'reporte_descarga'].includes(f.origen) })),
                 precio: { entrada_por_millon: PRECIO_ENTRADA, salida_por_millon: PRECIO_SALIDA, nota: 'Costo estimado con estos precios; no es la factura del proveedor.' },
                 totales: totales[0], personas, dias, horas, repetidas, modelos, herramientas,
             });

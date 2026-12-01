@@ -141,7 +141,7 @@ Devuelve SOLO un JSON con estas claves (usa null cuando el dato no se vea con cl
 - vehiculo_autorizacion: número de autorización especial del vehículo (null si no aparece)
 - conductor_nombre, conductor_doc (DNI, solo dígitos), licencia`;
 
-async function leerConIA(buffer, mimetype) {
+async function leerConIA(buffer, mimetype, traza = null) {
     const clave = process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim();
     if (!clave) throw aviso('La lectura con IA no está disponible (falta configurar GEMINI_API_KEY). Registra los datos a mano.', 503);
     const cuerpo = JSON.stringify({
@@ -154,10 +154,13 @@ async function leerConIA(buffer, mimetype) {
         let saturado = false;
         for (const modelo of MODELOS) {
             try {
+                const t0 = Date.now();
                 const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo, signal: AbortSignal.timeout(25000),
                 });
                 const data = await res.json().catch(() => null);
+                // Registro de uso de la IA (Sistema › Uso de la IA)
+                if (traza) { const u = (data && data.usageMetadata) || {}; traza.llamadas.push({ modelo, estado: res.status, ms: Date.now() - t0, tokens_entrada: u.promptTokenCount || 0, tokens_salida: u.candidatesTokenCount || 0, tokens_pensamiento: u.thoughtsTokenCount || 0 }); if (res.ok) { traza.modelo = modelo; traza.tokens.entrada += u.promptTokenCount || 0; traza.tokens.salida += u.candidatesTokenCount || 0; traza.tokens.pensamiento += u.thoughtsTokenCount || 0; } }
                 if (!res.ok) console.warn(`[gre-ia] ${modelo} ronda ${ronda + 1}: HTTP ${res.status} ${data && data.error ? String(data.error.message).slice(0, 200) : ''}`);
                 if (res.status === 429) { ultimo = 'La IA llegó a su límite por hoy. Intenta más tarde o registra los datos a mano.'; continue; }
                 if (res.status === 503 || res.status === 500) { saturado = true; ultimo = 'La IA está saturada en este momento. Vuelve a intentarlo en un minuto o registra los datos a mano.'; continue; }
@@ -166,6 +169,7 @@ async function leerConIA(buffer, mimetype) {
                 const json = JSON.parse(textos.replace(/^```json\s*|```$/g, '').trim());
                 return { ...limpiar(json, 'IA', null), modelo };
             } catch (e) {
+                if (traza) traza.llamadas.push({ modelo, estado: `sin_respuesta (${e.name})`, ms: Date.now() - t0 });
                 saturado = true;
                 console.warn(`[gre-ia] ${modelo} ronda ${ronda + 1}: ${e.name} ${String(e.message).slice(0, 120)}`);
                 ultimo = e.name === 'TimeoutError' ? 'La IA tardó demasiado. Vuelve a intentarlo o registra los datos a mano.' : (ultimo || e.message);
@@ -227,10 +231,10 @@ function limpiar(j, fuente, codigoTipo) {
 }
 
 /** Punto de entrada: elige el lector según el archivo */
-async function leerGuia(buffer, mimetype, nombre) {
+async function leerGuia(buffer, mimetype, nombre, traza = null) {
     const esXml = /xml/i.test(mimetype || '') || /\.xml$/i.test(nombre || '') || /^\s*<\?xml|^\s*<DespatchAdvice/i.test(buffer.subarray(0, 200).toString('utf8'));
     if (esXml) return leerXml(buffer);
-    if (/^(image\/|application\/pdf)/.test(mimetype || '')) return leerConIA(buffer, mimetype);
+    if (/^(image\/|application\/pdf)/.test(mimetype || '')) return leerConIA(buffer, mimetype, traza);
     throw aviso('Sube la guía como imagen, PDF o XML.');
 }
 

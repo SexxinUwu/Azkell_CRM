@@ -13,6 +13,12 @@ function ahoraLima() {
     return `${f}.${String(d.getMilliseconds()).padStart(3, '0')}`;
 }
 
+/** Nombre de cada función del sistema que usa (o registra) el asistente */
+const NOMBRE_ORIGEN = {
+    chat: 'Asistente (chat)', reporte_directo: 'Reporte pedido por texto (sin IA)', reporte_descarga: 'Descarga de reporte (sin IA)',
+    sunarp: 'Lectura de SUNARP', lectura_guia: 'Lectura de guías de remisión', lectura_vale: 'Lectura de vouchers de combustible', lectura_papeleta: 'Lectura de papeletas',
+};
+
 const tope = (v, n) => (v == null ? null : String(v).slice(0, n));
 const jsonTope = (v, n) => { try { const s = JSON.stringify(v); return s.length > n ? s.slice(0, n) + '…[recortado]' : s; } catch { return null; } };
 
@@ -46,7 +52,7 @@ function clasificar({ estado, origen, mensaje, herramientas, reporte, fueraDeTem
     const alerta = motivos.length ? motivos.join('; ') : null;
     if (estado === 'limite') return { categoria: 'limite', subcategoria: null, alerta };
     if (estado === 'error') return { categoria: 'error', subcategoria: null, alerta };
-    if (origen === 'sunarp') return { categoria: 'lectura_documento', subcategoria: 'SUNARP', alerta: null };
+    if (origen === 'sunarp' || String(origen || '').startsWith('lectura_')) return { categoria: 'lectura_documento', subcategoria: NOMBRE_ORIGEN[origen] || origen, alerta: null };
     if (reporte) return { categoria: 'reporte', subcategoria: reporte.tipo || null, alerta };
     if (origen === 'reporte_descarga') return { categoria: 'reporte', subcategoria: null, alerta: null };
     // Las señales de abuso mandan sobre el resto, pero solo si el texto las trae (no por tener una palabra suelta en una consulta normal)
@@ -94,4 +100,22 @@ async function registrarUso(db, reg) {
     }
 }
 
-module.exports = { registrarUso, clasificar, senalesDe, costoEstimado, PRECIO_ENTRADA, PRECIO_SALIDA };
+/** Traza vacía para una lectura con IA (guía, voucher, papeleta): el servicio que llama al modelo la va llenando */
+function nuevaTrazaLectura() {
+    return { inicio: Date.now(), llamadas: [], tokens: { entrada: 0, salida: 0, pensamiento: 0 }, modelo: null };
+}
+
+/** Registra una lectura con IA si de verdad se llamó a un modelo (un XML, por ejemplo, no usa IA). No lanza. */
+function registrarLectura(req, origen, traza, { ok, descripcion, respuesta = null, error = null, httpStatus = null }) {
+    if (!req || !req.db || !traza || !traza.llamadas.length) return Promise.resolve(false);
+    const u = req.user || {};
+    return registrarUso(req.db, {
+        origen, mensaje: descripcion, estado: ok ? 'ok' : 'error', respuesta, errorMensaje: error, httpStatus,
+        usuarioId: String(u.id ?? u.correo ?? ''), usuarioNombre: u.nombre || u.name || '', usuarioCorreo: u.correo || u.email || '', rol: u.rol || '',
+        modelo: traza.modelo, tokens: traza.tokens, llamadas: traza.llamadas, duracionMs: Date.now() - traza.inicio,
+        ip: req.headers && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.ip,
+        userAgent: (req.headers && req.headers['user-agent']) || '',
+    });
+}
+
+module.exports = { registrarUso, registrarLectura, nuevaTrazaLectura, clasificar, senalesDe, costoEstimado, PRECIO_ENTRADA, PRECIO_SALIDA, NOMBRE_ORIGEN };

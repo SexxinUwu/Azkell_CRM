@@ -48,6 +48,10 @@ interface Resumen {
   repetidas: { pregunta: string; n: number; personas: number; categoria: Categoria; ultima: string }[];
   modelos: { modelo: string; n: number; tokens: number; costo: number | string; ms: number }[];
   herramientas: { herramientas: string; n: number }[];
+  proveedor_ia: string;
+  respuestas_de_ia: number;
+  ias: { modelo: string; configurado: boolean; orden: number | null; intentos: number; respondio: number; cuota_agotada: number; otros_errores: number; porcentaje: number; ms: number | null; tokens: number }[];
+  funciones: { origen: string; nombre: string; usa_ia: boolean; n: number; personas: number; tokens: number; costo: number | string | null; ok: number; ms: number | null }[];
 }
 interface Registro {
   id: number; creado_en: string; usuario_id: string; usuario_nombre: string | null; usuario_correo: string | null; rol: string | null;
@@ -86,6 +90,80 @@ function BadgeCategoria({ c }: { c: Categoria }) {
   return <Badge tone={k.tono}>{k.texto}</Badge>;
 }
 
+// ── Las IAs del sistema ──────────────────────────────────────────────────────
+
+/** Qué modelos de IA tiene el sistema, cuánto responde cada uno y para qué se usa la IA */
+function PanelIas({ r }: { r: Resumen }) {
+  const total = r.funciones.reduce((a, f) => a + n0(f.n), 0);
+  const top = r.ias.find(m => m.respondio > 0);
+  return (
+    <section className="au-tarjeta au-ias">
+      <div className="au-ias__cab">
+        <div>
+          <h3>Las IAs del sistema</h3>
+          <p className="au-nota">Proveedor: {r.proveedor_ia}. Los modelos se prueban en orden; si uno agota su cuota del día o falla, responde el siguiente.</p>
+        </div>
+        {top && (
+          <div className="au-ias__top">
+            <span>La que más usas</span>
+            <strong>{top.modelo}</strong>
+            <em>{top.porcentaje}% de las respuestas</em>
+          </div>
+        )}
+      </div>
+      <div className="au-dos">
+        <div>
+          <h4 className="au-sub-titulo">Modelos ({r.ias.length}) · {entero(r.respuestas_de_ia)} respuestas</h4>
+          {r.ias.length ? (
+            <ul className="au-modelos">
+              {r.ias.map(m => (
+                <li key={m.modelo}>
+                  <div className="au-modelo__fila">
+                    <strong>{m.modelo}</strong>
+                    {m.orden && <Badge tone="gray">{m.orden}.º en la cadena</Badge>}
+                    {!m.configurado && <Badge tone="amber">ya no configurado</Badge>}
+                    {top && m.modelo === top.modelo && <Badge tone="green">más usada</Badge>}
+                    <span className="au-modelo__pct">{m.porcentaje}%</span>
+                  </div>
+                  <div className="au-modelo__barra"><span style={{ width: `${Math.max(m.porcentaje, m.respondio ? 1.5 : 0)}%` }} /></div>
+                  <div className="au-sub">
+                    {entero(m.respondio)} respuestas · {entero(m.intentos)} intentos
+                    {m.cuota_agotada ? ` · ${entero(m.cuota_agotada)} sin cuota` : ''}
+                    {m.otros_errores ? ` · ${entero(m.otros_errores)} con error` : ''}
+                    {m.ms != null ? ` · ${ms(m.ms)} de media` : ''}
+                    {m.tokens ? ` · ${entero(m.tokens)} tokens` : ''}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="au-vacio">No hay modelos configurados.</p>}
+        </div>
+        <div>
+          <h4 className="au-sub-titulo">Para qué se usa · {entero(total)} usos</h4>
+          {r.funciones.length ? (
+            <ul className="au-modelos">
+              {r.funciones.map(f => {
+                const porc = total ? Math.round((n0(f.n) / total) * 1000) / 10 : 0;
+                return (
+                  <li key={f.origen}>
+                    <div className="au-modelo__fila">
+                      <strong>{f.nombre}</strong>
+                      {!f.usa_ia && <Badge tone="gray">sin IA</Badge>}
+                      <span className="au-modelo__pct">{porc}%</span>
+                    </div>
+                    <div className="au-modelo__barra au-modelo__barra--funcion"><span style={{ width: `${Math.max(porc, 1.5)}%` }} /></div>
+                    <div className="au-sub">{entero(f.n)} usos · {entero(f.personas)} personas{f.usa_ia ? ` · ${usd(f.costo)}` : ''}{f.ms != null ? ` · ${ms(f.ms)} de media` : ''}</div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <p className="au-vacio">Sin usos en el período.</p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // ── Resumen ───────────────────────────────────────────────────────────────────
 
 function Barras({ datos, etiqueta, valor, color }: { datos: { k: string; v: number }[]; etiqueta: (k: string) => string; valor: (v: number) => string; color?: string }) {
@@ -116,6 +194,8 @@ function PanelResumen({ r, alAbrirPersona }: { r: Resumen; alAbrirPersona: (id: 
         <div className="apigw-metrica"><span className="apigw-metrica__icono"><CircleDollarSign size={16} /></span><span>Costo estimado</span><strong>{usd(t.costo)}</strong></div>
         <div className="apigw-metrica"><span className="apigw-metrica__icono"><Clock size={16} /></span><span>Tiempo medio</span><strong>{ms(t.ms)}</strong></div>
       </div>
+
+      <PanelIas r={r} />
 
       <section className="au-tarjeta">
         <h3>Qué se le pregunta</h3>

@@ -30,7 +30,7 @@ ${lista}
 }
 
 /** Llama a los modelos configurados en orden hasta que uno responda */
-async function leerPapeletaConIA(buffer, mimetype, entidades) {
+async function leerPapeletaConIA(buffer, mimetype, entidades, traza = null) {
     const clave = process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim();
     if (!clave) throw aviso('La lectura con IA no está disponible (falta configurar GEMINI_API_KEY). Registra los datos a mano.', 503);
 
@@ -42,6 +42,7 @@ async function leerPapeletaConIA(buffer, mimetype, entidades) {
     let ultimo = 'No se pudo leer la foto.';
     for (const modelo of MODELOS) {
         try {
+            const t0 = Date.now();
             const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave },
@@ -49,6 +50,8 @@ async function leerPapeletaConIA(buffer, mimetype, entidades) {
                 signal: AbortSignal.timeout(30000),
             });
             const data = await res.json().catch(() => null);
+            // Registro de uso de la IA (Sistema › Uso de la IA)
+            if (traza) { const u = (data && data.usageMetadata) || {}; traza.llamadas.push({ modelo, estado: res.status, ms: Date.now() - t0, tokens_entrada: u.promptTokenCount || 0, tokens_salida: u.candidatesTokenCount || 0, tokens_pensamiento: u.thoughtsTokenCount || 0 }); if (res.ok) { traza.modelo = modelo; traza.tokens.entrada += u.promptTokenCount || 0; traza.tokens.salida += u.candidatesTokenCount || 0; traza.tokens.pensamiento += u.thoughtsTokenCount || 0; } }
             if (!res.ok) console.warn(`[papeleta-ia] ${modelo}: HTTP ${res.status} ${data && data.error ? String(data.error.message).slice(0, 200) : ''}`);
             if (res.status === 429) { ultimo = 'La IA llegó a su límite por hoy. Intenta más tarde o registra los datos a mano.'; continue; }
             if (!res.ok) { ultimo = (data && data.error && data.error.message) ? String(data.error.message).slice(0, 160) : `Error ${res.status}`; continue; }
@@ -56,6 +59,7 @@ async function leerPapeletaConIA(buffer, mimetype, entidades) {
             const json = JSON.parse(textos.replace(/^```json\s*|```$/g, '').trim());
             return limpiar(json, entidades);
         } catch (e) {
+            if (traza) traza.llamadas.push({ modelo, estado: `sin_respuesta (${e.name})`, ms: Date.now() - t0 });
             ultimo = e.name === 'TimeoutError' ? 'La IA tardó demasiado.' : (ultimo || e.message);
         }
     }

@@ -233,6 +233,16 @@ const HERRAMIENTAS = {
       const actual = actualGps || ultimoRegistrado || null;
       const unidadMedida = porHoras ? 'horas' : 'km';
 
+      // Ritmo de uso de los últimos 30 días (km u horas por día, de las lecturas diarias del GPS) para estimar la fecha
+      const [ritmoFila] = await db_query(db,
+        `SELECT MAX(${porHoras ? 'horas_motor' : 'km_gps'}) - MIN(${porHoras ? 'horas_motor' : 'km_gps'}) AS avance, GREATEST(DATEDIFF(MAX(fecha), MIN(fecha)), 1) AS dias, COUNT(*) AS lecturas
+         FROM km_snapshots WHERE ${limpia.replace('%s', 'placa')} = ? AND fecha >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)`, [placa]).catch(() => [null]);
+      const ritmo = ritmoFila && Number(ritmoFila.lecturas) >= 2 && Number(ritmoFila.avance) > 0 ? Number(ritmoFila.avance) / Number(ritmoFila.dias) : null;
+      const hoyIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+      const fechaEstimada = (faltan) => {
+        if (ritmo == null || faltan == null || faltan <= 0) return null;
+        const d = new Date(`${hoyIso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + Math.ceil(faltan / ritmo)); return d.toISOString().slice(0, 10);
+      };
       const mantenimientos = filas
         .filter(f => Number(f.km_proximo) > 0)
         .map(f => {
@@ -240,13 +250,15 @@ const HERRAMIENTAS = {
           const faltan = actual != null ? Math.round(proximo - actual) : null;
           return {
             tipo: f.tipo_mp, ultimo_realizado: f.fecha, km_del_ultimo: Number(f.km_actual) || null, toca_a_los: proximo,
-            faltan, estado: faltan == null ? 'sin dato actual' : faltan <= 0 ? 'VENCIDO' : faltan <= umbralDe(unidad?.uts, porHoras, umbrales) ? 'por vencer' : 'al día',
+            faltan, fecha_estimada: fechaEstimada(faltan), estado: faltan == null ? 'sin dato actual' : faltan <= 0 ? 'VENCIDO' : faltan <= umbralDe(unidad?.uts, porHoras, umbrales) ? 'por vencer' : 'al día',
           };
         })
         .sort((a, b) => (a.faltan ?? 1e9) - (b.faltan ?? 1e9))
         .slice(0, 20);
       return {
         placa, medido_en: unidadMedida, actual, fuente_actual: actualGps ? 'GPS en vivo' : 'último mantenimiento registrado (el GPS no respondió)',
+        ritmo_por_dia: ritmo != null ? Math.round(ritmo) : null,
+        nota_fecha: 'fecha_estimada sale del ritmo de uso de los últimos 30 días; es una estimación.',
         mantenimientos,
       };
     },
@@ -670,12 +682,20 @@ const HERRAMIENTAS = {
   },
 };
 
+// Segunda tanda de consultas (routes/asistente-consultas-extra.js), con los mismos ayudantes
+Object.assign(HERRAMIENTAS, require('./asistente-consultas-extra')({
+  db_query, ErrorConsulta, placaDeArgs, limiteDeArgs, rangoDeArgs, rangoParams, texto, dinero, fechaCorta, SQL_PLACA, tienePermiso,
+}));
+
+/** Permiso vacío = la consulta es para cualquier usuario (sus propias solicitudes, sus permisos) */
+const permitido = (user, permiso) => (Array.isArray(permiso) && !permiso.length) || tienePermiso(user, permiso);
+
 const NOMBRES_CONSULTA = Object.keys(HERRAMIENTAS);
 
 /** Declaraciones (para Gemini) de las consultas que esta persona puede usar. */
 function declaracionesDisponibles(user) {
   return NOMBRES_CONSULTA
-    .filter(n => tienePermiso(user, HERRAMIENTAS[n].permiso))
+    .filter(n => permitido(user, HERRAMIENTAS[n].permiso))
     .map(n => HERRAMIENTAS[n].declaracion);
 }
 
@@ -685,11 +705,11 @@ async function ejecutarConsulta(nombre, args, user, db) {
     return { error: 'Esa consulta no existe. Usa solo las herramientas que se te dieron.' };
   }
   const h = HERRAMIENTAS[nombre];
-  if (!tienePermiso(user, h.permiso)) {
+  if (!permitido(user, h.permiso)) {
     return { error: h.sinPermiso || 'Esta persona no tiene permiso para ver costos de taller. Dile que lo solicite al administrador.' };
   }
   try {
-    return { ok: true, ...(await h.ejecutar(args && typeof args === 'object' ? args : {}, db)) };
+    return { ok: true, ...(await h.ejecutar(args && typeof args === 'object' ? args : {}, db, user)) };
   } catch (err) {
     if (err instanceof ErrorConsulta) return { error: err.message };
     console.error(`[asistente] consulta ${nombre}:`, err.code || err.message);

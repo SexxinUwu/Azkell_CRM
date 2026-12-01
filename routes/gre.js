@@ -6,6 +6,7 @@ const multer = require('multer');
 const { uploadToS3, deleteFromS3, s3KeyFromUrl, getPresignedUrlEstable } = require('../utils/s3');
 const { leerGuia, rucValido, separarSerie } = require('../services/gre_lectura');
 const { registrarLectura } = require('../services/gre_lectura_log');
+const usoIA = require('../services/asistente_uso');
 const Apisunat = require('../services/apisunatService');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -105,7 +106,16 @@ module.exports = (db, logAudit) => {
     router.post('/leer', upload.single('archivo'), async (req, res) => {
         try {
             if (!req.file) throw aviso('Sube la guía como imagen, PDF o XML.');
-            const datos = await leerGuia(req.file.buffer, req.file.mimetype, req.file.originalname);
+            const trazaIA = usoIA.nuevaTrazaLectura();
+            const descripcionIA = `Guía ${String(req.file.originalname || '').slice(0, 120)} (${Math.round(req.file.size / 1024)} KB)`;
+            let datos;
+            try {
+                datos = await leerGuia(req.file.buffer, req.file.mimetype, req.file.originalname, trazaIA);
+            } catch (e) {
+                usoIA.registrarLectura(req, 'lectura_guia', trazaIA, { ok: false, descripcion: descripcionIA, error: e.message, httpStatus: e.status || 502 });
+                throw e;
+            }
+            usoIA.registrarLectura(req, 'lectura_guia', trazaIA, { ok: true, descripcion: descripcionIA, respuesta: JSON.stringify(datos).slice(0, 4000) });
             // Aviso de duplicado antes de que la persona termine de revisar
             let duplicada = null;
             if (datos.numero_completo) {
