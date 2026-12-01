@@ -1102,6 +1102,44 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
         } catch (e) { res.status(500).json({ error: e.message }); }
     });
 
+    // Última compra del artículo: la orden más reciente (no anulada) que lo incluye, con su proveedor,
+    // cantidad, precio y si tiene factura. La usa el detalle del artículo para no tener que ir a Entradas.
+    router.get('/inventario/:id/ultima-compra', async (req, res) => {
+        try {
+            const p = promesa(getDb(req));
+            const [rows] = await p.query(
+                `SELECT e.id, DATE_FORMAT(COALESCE(e.fecha, e.created_at), '%Y-%m-%d') AS fecha, e.proveedor_id, e.proveedor_nombre,
+                        e.documento_referencia, e.serie, e.numero_correlativo, e.moneda, e.tipo_cambio, e.estado, e.estado_factura, e.tipo_orden,
+                        (e.url_factura IS NOT NULL AND e.url_factura <> '') AS tiene_factura,
+                        d.cantidad, d.costo_unitario, d.moneda AS moneda_linea
+                 FROM detalle_entradas_inv d
+                 JOIN entradas_inv e ON e.id = d.entrada_id
+                 WHERE d.inventario_id = ?
+                   AND (e.estado IS NULL OR (LOWER(e.estado) NOT LIKE '%anul%' AND LOWER(e.estado) NOT LIKE '%rechaz%'))
+                   AND COALESCE(e.tipo_orden, '') <> 'Ajuste'
+                 ORDER BY COALESCE(e.fecha, e.created_at) DESC, d.id DESC
+                 LIMIT 1`, [req.params.id]);
+            if (!rows.length) return res.json({ ok: true, compra: null, compras: 0 });
+            const [[c]] = await p.query(
+                `SELECT COUNT(DISTINCT e.id) AS n FROM detalle_entradas_inv d JOIN entradas_inv e ON e.id = d.entrada_id
+                 WHERE d.inventario_id = ? AND (e.estado IS NULL OR (LOWER(e.estado) NOT LIKE '%anul%' AND LOWER(e.estado) NOT LIKE '%rechaz%'))
+                   AND COALESCE(e.tipo_orden, '') <> 'Ajuste'`, [req.params.id]);
+            const r = rows[0];
+            res.json({
+                ok: true,
+                compras: Number(c.n) || 1,
+                compra: {
+                    ...r,
+                    tiene_factura: !!r.tiene_factura,
+                    cantidad: Number(r.cantidad) || 0,
+                    costo_unitario: Number(r.costo_unitario) || 0,
+                    tipo_cambio: r.tipo_cambio != null ? Number(r.tipo_cambio) : null,
+                    url_factura_ver: r.tiene_factura ? '/api/almacen/entradas/' + encodeURIComponent(r.id) + '/archivo/factura/ver' : null,
+                },
+            });
+        } catch (e) { res.status(500).json({ error: e.message }); }
+    });
+
     // Sincronizar lotes con el stock (crea el Lote 1 de lo que aún no tiene lotes). Sin ids, recorre todo el inventario con stock.
     router.post('/inventario/lotes/sincronizar', async (req, res) => {
         try {

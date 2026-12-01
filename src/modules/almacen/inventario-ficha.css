@@ -94,3 +94,21 @@
   .art-hero, .art-cifras, .art-panel { animation: none; }
   .art-cifra__barra span, .art-hero__foto img { transition: none; }
 }
+
+/* ─── Última compra: proveedor, precio, orden y factura ─── */
+.art-compra { display: flex; flex-direction: column; gap: 4px; padding-bottom: var(--s-4); border-bottom: 1px solid var(--separator); animation: art-entra 380ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.art-compra__cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin-bottom: 2px; }
+.art-compra__total { font-size: 0.75rem; color: var(--label-3); }
+.art-compra__proveedor { margin: 0; font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; color: var(--label); overflow-wrap: anywhere; }
+.art-compra__linea { margin: 0; font-size: 0.875rem; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.art-compra__docs { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 0; font-size: 0.75rem; color: var(--label-3); }
+.art-compra__acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: var(--s-3); }
+.art-compra__enlace {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
+  font-size: 0.8125rem; font-weight: 600; color: var(--accent-ink); background: var(--accent-tint); text-decoration: none;
+  transition: filter 160ms ease;
+}
+.art-compra__enlace:hover { filter: brightness(0.96); }
+.art-compra__sin { font-size: 0.8125rem; color: var(--label-3); }
+.art-compra--vacia { gap: 2px; }
+@media (prefers-reduced-motion: reduce) { .art-compra { animation: none; } }
