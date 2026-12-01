@@ -89,6 +89,8 @@ function WelcomeOverlay({ from, name }: WelcomeState) {
         animate={{ opacity: revealing ? 0 : 1 }}
         transition={{ duration: 0.42, ease: 'easeIn' }}
       >
+        <span className="login__glow login__glow--a" />
+        <span className="login__glow login__glow--b" />
       </motion.div>
 
       {/* Se mide una vez (invisible) para saber dónde queda el ícono */}

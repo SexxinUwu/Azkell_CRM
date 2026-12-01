@@ -19,7 +19,7 @@
   overflow: hidden;
   isolation: isolate;
   transform-origin: 50% 50%;
-  background: var(--surface);
+  background: var(--glass-thick);
   box-shadow: var(--glass-shadow);
   will-change: transform, opacity;
 }
