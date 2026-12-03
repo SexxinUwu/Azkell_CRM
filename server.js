@@ -5729,6 +5729,12 @@ if (process.env.PRECALCULO_TELEMETRIA !== '0') {
     setTimeout(() => { vuelta(); setInterval(vuelta, 20 * 60 * 1000); }, 3 * 60 * 1000);
 }
 
+// OT de consumibles del mes (placa TALLER): se cierra sola al terminar el mes y se abre la del mes nuevo. Se apaga con OT_CONSUMIBLES=0.
+require('./services/ot_consumibles').programar(async () => {
+    const { getAllActiveTenants } = require('./services/tenant_master');
+    return (await getAllActiveTenants()).map(t => ({ slug: t.slug, pool: t.pool }));
+});
+
 // Notificaciones: resumen diario de documentos de flota por vencer o vencidos (7:00 hora de Lima, por empresa)
 require('./services/notificaciones_eventos').programarVencimientos(async () => {
     const { getAllActiveTenants } = require('./services/tenant_master');
