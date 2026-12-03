@@ -1,5 +1,6 @@
 const express = require('express');
 const { asegurarLlantasProvisionales, remanenteDeCocadas } = require('../services/neumaticos_provisionales');
+const { numerarRepuestos } = require('../services/neumaticos_unidad');
 const { uploadToS3, getPresignedUrl } = require('../utils/s3');
 const { hoyLima } = require('../services/horaLima');
 
@@ -337,6 +338,8 @@ module.exports = function (db, broadcast, logAudit) {
                 dbMarcas = mRows.map(r => r.nombre);
             } catch(e) {}
 
+            // El repuesto se guarda siempre como R1 (y R2 si hay dos), nunca como "R"
+            numerarRepuestos(items);
             for (const it of items) {
                 const posClean = String(it.posicion || '1').toUpperCase();
                 it.marca = normalizarMarca(it.marca, dbMarcas);
@@ -1096,9 +1099,9 @@ module.exports = function (db, broadcast, logAudit) {
                     p.motora,
                     CASE 
                         WHEN (UPPER(TRIM(p.motora)) IN ('SI','1','MOTORA') OR p.tipo LIKE '%TRACTO%' OR p.tipo LIKE '%CAMION%') AND d.posicion IN ('1','2') THEN 'Delantera'
-                        WHEN (UPPER(TRIM(p.motora)) IN ('SI','1','MOTORA') OR p.tipo LIKE '%TRACTO%' OR p.tipo LIKE '%CAMION%') AND d.posicion = 'R' THEN 'Repuesto'
+                        WHEN (UPPER(TRIM(p.motora)) IN ('SI','1','MOTORA') OR p.tipo LIKE '%TRACTO%' OR p.tipo LIKE '%CAMION%') AND d.posicion LIKE 'R%' THEN 'Repuesto'
                         WHEN (UPPER(TRIM(p.motora)) IN ('SI','1','MOTORA') OR p.tipo LIKE '%TRACTO%' OR p.tipo LIKE '%CAMION%') THEN 'Tracción'
-                        WHEN d.posicion = 'R' THEN 'Repuesto'
+                        WHEN d.posicion LIKE 'R%' THEN 'Repuesto'
                         ELSE 'Arrastre'
                     END as tipo_posicion
                 FROM (
@@ -1405,6 +1408,7 @@ module.exports = function (db, broadcast, logAudit) {
                 // Limpiar detalles antiguos de esta inspección para evitar duplicados o conflictos
                 await tdb.query("DELETE FROM neumaticos_inspecciones_det WHERE id_inspeccion = ?", [id_inspeccion]);
 
+                numerarRepuestos(items); // "R" del Excel → R1, R2
                 for (const it of items) {
                     const r1 = parseInt(it.r1 || 0, 10);
                     const r2 = parseInt(it.r2 || 0, 10);
