@@ -1334,6 +1334,16 @@ module.exports = function (db, broadcast, logAudit) {
             return res.status(400).json({ ok: false, error: 'No se recibieron datos de inspecciones para importar' });
         }
 
+        // Un número que ya existe nunca se sobrescribe: se rechaza la importación y se dice cuáles son
+        const propios = [...new Set(inspecciones.map(i => String(i.id_inspeccion || '').trim()).filter(Boolean))];
+        if (propios.length) {
+            const [ya] = await tdb.query('SELECT id_inspeccion FROM neumaticos_inspecciones WHERE id_inspeccion IN (?)', [propios]);
+            if (ya.length) {
+                const lista = ya.map(r => r.id_inspeccion);
+                return res.status(409).json({ ok: false, error: `Estas inspecciones ya existen y no se sobrescriben: ${lista.slice(0, 10).join(', ')}${lista.length > 10 ? ` y ${lista.length - 10} más` : ''}. Quítalas del Excel o deja vacía su columna de número.` });
+            }
+        }
+
         try {
             await tdb.query('START TRANSACTION');
 
@@ -1361,8 +1371,9 @@ module.exports = function (db, broadcast, logAudit) {
                 if (!placa || items.length === 0) continue;
 
                 const anioActual = new Date(fecha_inspeccion || Date.now()).getFullYear() || 2026;
-                // Sin número propio, toma el correlativo (antes era un número al azar que podía pisar una inspección real)
-                const id_inspeccion = insp.id_inspeccion || await siguienteIdInspeccion(tdb, anioActual);
+                // Los números con el formato del sistema (NEU-AAAA-####) no se aceptan del Excel: moverían la secuencia. Esos y los vacíos toman el correlativo
+                const propio = String(insp.id_inspeccion || '').trim();
+                const id_inspeccion = propio && !/^NEU-\d{4}-\d+$/i.test(propio) ? propio : await siguienteIdInspeccion(tdb, anioActual);
 
                 let fechaProxima = null;
                 try {
@@ -1377,8 +1388,6 @@ module.exports = function (db, broadcast, logAudit) {
                     INSERT INTO neumaticos_inspecciones 
                     (id_inspeccion, placa, fecha_inspeccion, km_vehiculo, dias_propuestos, fecha_proxima, observaciones, inspector, total_llantas)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE 
-                    fecha_inspeccion = VALUES(fecha_inspeccion), km_vehiculo = VALUES(km_vehiculo), total_llantas = VALUES(total_llantas)
                 `, [
                     id_inspeccion,
                     placa,
