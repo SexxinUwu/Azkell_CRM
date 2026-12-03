@@ -139,12 +139,12 @@ export function useInspeccion({ activa, placa, montadas, conGps = true, psiDefec
     enviando.current = true;
     setGuardando(true);
     try {
-      const r = await api<{ ok: boolean; id_inspeccion?: string; error?: string }>('/neumaticos/inspecciones', {
+      const r = await api<{ ok: boolean; id_inspeccion?: string; duplicada?: boolean; error?: string }>('/neumaticos/inspecciones', {
         method: 'POST',
         body: { placa, fecha_inspeccion: fecha, km_vehiculo: Number(km) || 0, odometro_km: String(Number(km) || 0), inspector: tecnico.trim(), dias_propuestos: Number(dias) || 30, observaciones: resumenMov, items, llantas_inspeccionadas: items },
       });
       if (!r.ok) throw new Error(r.error ?? 'No se pudo guardar la inspección');
-      toast(`Inspección ${r.id_inspeccion ?? ''} registrada`);
+      toast(r.duplicada ? `Esta inspección ya estaba guardada como ${r.id_inspeccion ?? ''}` : `Inspección ${r.id_inspeccion ?? ''} registrada`);
       for (const k of [['mant', 'neumaticos'], ['mant', 'neumaticos-analisis'], ['mant', 'neumaticos-estado-actual'], ['mant', 'neumaticos-tablero', placa], ['mant', 'neumatico-ficha']]) void qc.invalidateQueries({ queryKey: k });
       navigate(-1);
     } catch (e) { toast(errorMessage(e), 'error'); }
