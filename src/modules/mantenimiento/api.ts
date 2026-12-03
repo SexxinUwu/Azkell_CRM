@@ -113,6 +113,9 @@ export function otId(o: OrdenTrabajo): string {
   return o.id_ot || o.ticket_entrada || '';
 }
 
+/** OT de consumibles del mes (placa TALLER): la abre y la cierra el sistema */
+export const otDeConsumibles = (det: DetallesOT) => Boolean(det.consumibles_mes);
+
 export function otDetalles(o: OrdenTrabajo): DetallesOT {
   if (!o.detalles_json) return {};
   if (typeof o.detalles_json === 'object') return o.detalles_json as DetallesOT;

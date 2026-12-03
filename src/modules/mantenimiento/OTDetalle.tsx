@@ -19,7 +19,7 @@ import { compartirPDF } from '../../core/lib/pdf';
 import { InspeccionFicha } from '../inspecciones/InspeccionFicha';
 import { useInspecciones, type Inspeccion } from '../inspecciones/api';
 import {
-  aObjeto, cuentaAdjuntos, trabajoId, accionesDisponibles, limpioMotivo, otYaCerrada, costosOT, duracionPausa, etiquetaEstado, formatoDuracion, otDetalles, otId,
+  aObjeto, cuentaAdjuntos, trabajoId, accionesDisponibles, limpioMotivo, otYaCerrada, costosOT, duracionPausa, etiquetaEstado, formatoDuracion, otDetalles, otDeConsumibles, otId,
   pausasDe, tiempoNetoOT, trabajoCosto, trabajosDeOT, useInspeccionesDeOT, useMateriales, useTrabajosOT,
   type AccionOT, type MaterialSalida, type OrdenTrabajo, type PausaOT, type TrabajoOT,
 } from './api';
@@ -735,7 +735,7 @@ export function OTDetalle({ ot, onVolver, puedeEditar, puedeEliminar, onAccion, 
                   <span className="ot-timeline__titulo">OT creada</span>
                   <span className="ot-timeline__sub">
                     {fechaCorta(ot.created_at || ot.creado_en || ot.fecha_ingreso)}
-                    {' · '}{ot.creado_por && ot.creado_por.trim().toLowerCase() !== 'sistema' ? nombrePersona(ot.creado_por) : 'Sin registro de usuario'}
+                    {' · '}{ot.creado_por && (otDeConsumibles(otDetalles(ot)) || ot.creado_por.trim().toLowerCase() !== 'sistema') ? nombrePersona(ot.creado_por) : 'Sin registro de usuario'}
                   </span>
                 </div>
               </li>

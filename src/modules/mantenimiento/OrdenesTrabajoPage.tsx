@@ -23,16 +23,18 @@ import { useAuth } from '../../core/auth/AuthProvider';
 import { MOBILE_QUERY, useMediaQuery } from '../../core/lib/useMediaQuery';
 import { CerrarOTSheet, PausarOTSheet } from './OTAcciones';
 import { haptic } from '../../core/lib/haptics';
-import { ejecutarAccionOT, eliminarOT, fechaHoraOT, otDetalles, otFecha, otId, otTipo, useOrdenesTrabajoData, type AccionOT, type DetallesOT, type OrdenTrabajo } from './api';
+import { ejecutarAccionOT, eliminarOT, fechaHoraOT, otDeConsumibles, otDetalles, otFecha, otId, otTipo, useOrdenesTrabajoData, type AccionOT, type DetallesOT, type OrdenTrabajo } from './api';
 import { ETIQUETA_ACCION, OTDetalle } from './OTDetalle';
 import { exportarReportesOT } from './exportarOT';
 import { abrirPdfReportesOT } from './exportarPDFOT';
 import { LogoArchivo } from './NeumaticosRequerimiento';
 
 // ─── Tabla de OT: columnas que se pueden ocultar y tamaño de la tabla (se recuerdan en este dispositivo) ───
-/** Las OT anteriores a este control quedaron con "Sistema" o vacío: se dice claro, no se inventa un nombre */
-const usuarioCreacion = (v: string | null | undefined) => {
+/** Las OT anteriores a este control quedaron con "Sistema" o vacío: se dice claro, no se inventa un nombre.
+ *  Solo lo que hace el sistema de verdad (la OT de consumibles automática) muestra "Sistema". */
+const usuarioCreacion = (v: string | null | undefined, delSistema = false) => {
   const t = String(v ?? '').trim();
+  if (delSistema && t.toLowerCase() === 'sistema') return 'Sistema';
   return !t || t.toLowerCase() === 'sistema' ? <span style={{ color: 'var(--label-2)' }}>Sin registro</span> : t;
 };
 
@@ -483,9 +485,9 @@ export function OrdenesTrabajoPage() {
                       rampa: <Celda key="rampa">{o.id_rampa == null || String(o.id_rampa).trim() === '' ? <span style={{ color: 'var(--label-2)' }}>Sin rampa asignada</span> : String(o.situacion || 'Sin estado')}</Celda>,
                       motivo: <Celda key="motivo" className="otl-celda-motivo">{obs || '—'}</Celda>,
                       costo: <Celda key="costo" mono alinear="right" className="otl-celda-costo">{formatSoles(Number(o.costo_total_pen ?? o.costo_total ?? 0) || 0)}</Celda>,
-                      creador: <Celda key="creador">{usuarioCreacion(o.creado_por)}</Celda>,
+                      creador: <Celda key="creador">{usuarioCreacion(o.creado_por, otDeConsumibles(det))}</Celda>,
                       cierre: <Celda key="cierre" mono className="otl-celda-fecha">{cerrada(o) ? fechaHoraOT(o.fecha_hora_salida) : '—'}</Celda>,
-                      cierrepor: <Celda key="cierrepor">{cerrada(o) ? usuarioCreacion(o.cerrado_por) : '—'}</Celda>,
+                      cierrepor: <Celda key="cierrepor">{cerrada(o) ? usuarioCreacion(o.cerrado_por, otDeConsumibles(det)) : '—'}</Celda>,
                       ver: <Celda key="ver" alinear="center"><button type="button" className="otl-ver" aria-label={`Ver ${otId(o)}`} title="Ver OT" onClick={e => { e.stopPropagation(); haptic('selection'); setSeleccionada(o); }}><Eye size={16} /></button></Celda>,
                     };
                     return (
