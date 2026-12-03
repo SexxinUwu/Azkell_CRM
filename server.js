@@ -1,3 +1,5 @@
+// El servidor siempre corre en UTC, como en producción: así las horas de la base se leen igual en cualquier PC (sin correrse 5 horas)
+process.env.TZ = 'UTC';
 require('dotenv').config({ path: require('path').join(__dirname, '.env.local') }); // entorno de pruebas en tu PC (si existe, manda sobre .env)
 require('dotenv').config();
 // Sin JWT_SECRET no se pueden firmar ni verificar sesiones: no arrancar con un valor inventado
@@ -1036,6 +1038,8 @@ const defaultDbPool = mysql.createPool({
     port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 3306,
     ssl: process.env.DB_HOST && (process.env.DB_HOST.includes('railway') || process.env.DB_HOST.includes('aiven') || process.env.DB_SSL === 'true') ? { rejectUnauthorized: false } : undefined,
     charset: 'utf8mb4',
+    // Las fechas de la base están en UTC (NOW() del servidor MySQL): leerlas y escribirlas como UTC en cualquier máquina
+    timezone: 'Z',
     waitForConnections: true,
     connectionLimit: Number(process.env.POOL_LIMITE_DEFAULT) || 5,
     maxIdle: 1,
@@ -5726,6 +5730,13 @@ if (process.env.PRECALCULO_TELEMETRIA !== '0') {
 
 // OT de consumibles del mes (placa TALLER): se cierra sola al terminar el mes y se abre la del mes nuevo. Se apaga con OT_CONSUMIBLES=0.
 require('./services/ot_consumibles').programar(async () => {
+    const { getAllActiveTenants } = require('./services/tenant_master');
+    return (await getAllActiveTenants()).map(t => ({ slug: t.slug, pool: t.pool }));
+});
+
+// Padrones de la SUNAT (buenos contribuyentes, agentes de retención y de percepción): marcan a los proveedores con RUC.
+// Domingos 04:00 Lima, solo en producción. Se apaga con PADRONES_SUNAT=0.
+require('./services/padrones_sunat').programar(async () => {
     const { getAllActiveTenants } = require('./services/tenant_master');
     return (await getAllActiveTenants()).map(t => ({ slug: t.slug, pool: t.pool }));
 });

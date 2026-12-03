@@ -180,8 +180,10 @@ export function AprobacionesOCPage() {
   const { data, isLoading, isError, error } = useOrdenesCompra();
   const lista = useMemo(() => data ?? [], [data]);
 
-  // Órdenes dentro del rango de fechas: los indicadores y las pestañas salen de aquí
+  // Órdenes dentro del rango de fechas: los indicadores y las pestañas salen de aquí.
+  // Las pendientes y observadas se ven siempre, aunque sean antiguas: nunca se esconde algo por decidir.
   const enRango = useMemo(() => lista.filter(o => {
+    if (esAccionable(o)) return true;
     const f = fechaDe(o);
     return (!desde || f >= desde) && (!hasta || f <= hasta);
   }), [lista, desde, hasta]);

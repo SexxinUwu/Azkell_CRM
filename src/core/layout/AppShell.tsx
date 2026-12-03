@@ -3,10 +3,10 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { VolverOtros } from './VolverOtros';
 import {
-  Banknote, Boxes, ChevronDown, ChevronRight, Contact, Download, IdCard, House, LogOut, Palette, PanelLeftClose, PanelLeftOpen, Route, Settings, Share, ShieldCheck, Truck,
-  SquarePlus, Smartphone, Users, Wrench, Search, EyeOff, Star, type LucideIcon,
+  Banknote, Boxes, Check, ChevronRight, Contact, IdCard, House, LogOut, Palette, Route, Settings, Share, ShieldCheck, Truck,
+  SquarePlus, Smartphone, Users, Wrench, type LucideIcon,
 } from 'lucide-react';
-import { FileStack } from 'lucide-react';
+import { Calculator, ClipboardCheck, FileStack, Handshake } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { PaletaComandos, type OpcionPaleta } from './PaletaComandos';
@@ -19,8 +19,9 @@ import { Novedades } from './Novedades';
 import { Button, PageLoader } from '../ui/Button';
 import { LimiteDeError } from '../ui/LimiteDeError';
 import { Sheet } from '../ui/Sheet';
-import { BrandMark, Wordmark } from './BrandMark';
+import { BrandMark } from './BrandMark';
 import { ModuleDock, type DockItem } from './ModuleDock';
+import { SidebarRiel, type ModuloRiel } from './SidebarRiel';
 import { AccentPicker } from '../ui/AccentPicker';
 import { ThemeButton, ThemeSelector } from '../ui/ThemeToggle';
 import { ConnectionBanner } from './ConnectionBanner';
@@ -32,12 +33,6 @@ import { useNavBadges } from './useNavBadges';
 import { findNavItem, homePath, visibleSections, type NavItem, type NavSection } from './navigation';
 import './layout.css';
 import './menu-secciones.css';
-
-// Color de cada sección del menú: identifica el módulo de un vistazo
-const COLOR_SECCION: Record<string, string> = {
-  Operaciones: '#2563eb', 'Operaciones Marsisa': '#d97706', Flota: '#16a34a', Mantenimiento: '#ea580c', 'Almacén': '#7c3aed',
-  Gerencia: '#0f766e', RRHH: '#db2777', 'Tesorería': '#059669', Conductor: '#0891b2', Seguridad: '#475569', Directorio: '#4f46e5', Herramientas: '#e5322d',
-};
 
 // Todas las pantallas de una sección (los submenús se aplanan) para la paleta Ctrl+K
 function aplanarOpciones(items: NavItem[], seccion: string): OpcionPaleta[] {
@@ -72,25 +67,20 @@ export function AppShell() {
   const app = useInstallApp();
   const live = useLiveUpdates(); // cambios de otros dispositivos, al instante
   const sections = visibleSections(can, esFundadorSaaS(user));
-  const contador = useNavBadges(can('gerencia_aprobaciones_oc.ver'));
-  // Menú en acordeón: solo una sección abierta a la vez. Al entrar a una pantalla, se abre la sección que la contiene.
-  const [seccionAbierta, setSeccionAbierta] = useState<string | null>(null);
-  useEffect(() => {
-    const activa = sections.find(s => s.items.some(i => (i.children ? i.children.some(c => isActive(c, location.pathname)) : isActive(i, location.pathname))));
-    if (activa) setSeccionAbierta(activa.title);
-  }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  const contadorGerencia = useNavBadges(can('gerencia_aprobaciones_oc.ver'));
   // Ctrl+K: paleta de pantallas. Favoritos y modo foco se guardan por usuario en este navegador.
   const [paletaAbierta, setPaletaAbierta] = useState(false);
   const claveUsuario = user?.email ?? 'anonimo';
   const [favoritos, setFavoritos] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(`fleet_favoritos_${claveUsuario}`) ?? '[]'); } catch { return []; } });
   const [modoFoco, setModoFoco] = useState(() => { try { return localStorage.getItem('fleet_modo_foco') === '1'; } catch { return false; } });
-  const indicadores = useQuery<Record<string, string | null>>({
-    queryKey: ['nav', 'indicadores'],
-    queryFn: () => api<{ indicadores: Record<string, string | null> }>('/nav/indicadores').then(r => r.indicadores),
+  const indicadores = useQuery<{ indicadores: Record<string, string | null>; contadores?: Record<string, number> }>({
+    queryKey: ['nav', 'indicadores-v2'],
+    queryFn: () => api<{ indicadores: Record<string, string | null>; contadores?: Record<string, number> }>('/nav/indicadores'),
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,
   });
+  const contador: Record<string, number> = { ...contadorGerencia, ...(indicadores.data?.contadores ?? {}) };
+  const contadorTotal = contador;
   useEffect(() => {
     const teclado = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletaAbierta(v => !v); } };
     window.addEventListener('keydown', teclado);
@@ -154,21 +144,6 @@ export function AppShell() {
     return () => { window.removeEventListener('scroll', onScroll); main?.removeEventListener('scroll', onScroll); };
   }, [!!user]);
 
-  // Barra lateral (escritorio): el foco por teclado la muestra con su estilo de foco (sin :has()).
-  const barraRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const barra = barraRef.current;
-    if (!barra) return;
-    const alEnfocar = () => barra.classList.toggle('sidebar--teclado', !!barra.querySelector(':focus-visible'));
-    const alSoltar = () => barra.classList.remove('sidebar--teclado');
-    barra.addEventListener('focusin', alEnfocar);
-    barra.addEventListener('focusout', alSoltar);
-    return () => {
-      barra.removeEventListener('focusin', alEnfocar);
-      barra.removeEventListener('focusout', alSoltar);
-    };
-  }, [!!user]);
-
   // Cada pantalla empieza arriba; cierra "Más" al navegar.
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -186,12 +161,16 @@ export function AppShell() {
     .map(sec => ({ ...sec, items: sec.items.filter(i => i.key !== 'inicio') }))
     .filter(sec => sec.items.length > 0);
   const ajustes = sections.filter(sec => SECCIONES_AJUSTES.includes(sec.title));
-  const moduloActual = modulos.find(m => m.items.some(i => isActive(i, location.pathname)))?.title;
+  // Módulo de la pantalla actual: por la ruta de sus opciones; si ninguna coincide (una pestaña interna con otra ruta),
+  // por el primer tramo de la ruta (/terceros/…, /almacen/…)
+  const tramo = (ruta: string) => ruta.split('/')[1] ?? '';
+  const moduloActual = modulos.find(m => m.items.some(i => isActive(i, location.pathname)))?.title
+    ?? modulos.find(m => m.items.some(i => !!i.to && i.to !== '/' && tramo(i.to) === tramo(location.pathname)))?.title;
   const enInicio = location.pathname === '/';
   const dock: DockItem[] = [
     { key: 'inicio', label: 'Inicio', icon: House, active: enInicio && !moreOpen && !moduloAbierto, onSelect: () => navigate(homePath(can)) },
     ...modulos.map(m => ({
-      key: m.title, label: etiquetaModulo(m.title), icon: iconoModulo(m.title),
+      key: m.title, label: etiquetaModulo(m.title), icon: iconoModulo(m.title), color: colorModulo(m.title),
       active: moduloAbierto ? moduloAbierto === m.title : !moreOpen && moduloActual === m.title,
       onSelect: () => { setMoreOpen(false); setModuloAbierto(m.title); },
     })),
@@ -199,113 +178,22 @@ export function AppShell() {
       onSelect: () => { setModuloAbierto(null); setMoreOpen(true); } },
   ];
   const moduloSheet = modulos.find(m => m.title === moduloAbierto);
+  // Riel de escritorio: un icono por sección (Inicio y Configuración incluidos), con sus pendientes e indicador
+  const modulosRiel: ModuloRiel[] = sections.map(sec => ({
+    key: sec.title, titulo: sec.title === SECCION_INICIO ? 'Inicio' : sec.title, icono: iconoModulo(sec.title), color: colorModulo(sec.title),
+    items: sec.items, pendientes: sec.items.reduce((s, i) => s + contadorDe(i, contador), 0), indicador: indicadores.data?.indicadores?.[sec.title] ?? null,
+  }));
+  const moduloRielActivo = location.pathname === '/perfil' ? null
+    : sections.find(s => s.items.some(i => tieneActivo(i, location.pathname)))?.title
+      ?? sections.find(s => s.items.some(i => !!i.to && i.to !== '/' && tramo(i.to) === tramo(location.pathname)))?.title ?? null;
 
   return (
     <div className={`app${menuFijo ? ' app--barra-fija' : ''}`}>
-      <aside ref={barraRef} className={`sidebar${menuFijo ? ' sidebar--fijo' : ''}`} aria-label="Navegación principal">
-      <div className="sidebar__panel">
-        <Link to={homePath(can)} className="sidebar__brand">
-          <BrandMark size={30} />
-          <div className="sidebar__texto">
-            <Wordmark />
-            <div className="t-caption c-secondary">{user.companyName}</div>
-          </div>
-        </Link>
-
-        <nav className="sidebar__nav">
-          {favoritosItems.length > 0 && (
-            <div className="nav-seccion nav-seccion--favoritos" style={{ ['--seccion' as string]: '#d97706' }}>
-              <div className="nav-seccion__cab">
-                <span className="nav-seccion__icono" aria-hidden><Star size={16} strokeWidth={2} fill="currentColor" /></span>
-                <span className="nav-seccion__titulo sidebar__texto">Favoritos</span>
-              </div>
-              {favoritosItems.map(o => {
-                const Ico = o.icon ?? Boxes;
-                return (
-                  <NavLink key={o.key} to={o.to!} className="nav-item" title={o.label}>
-                    <Ico size={18} strokeWidth={1.9} />
-                    <span className="sidebar__texto">{o.label}</span>
-                  </NavLink>
-                );
-              })}
-            </div>
-          )}
-          {sections.map(section => {
-            const abierta = seccionAbierta === section.title;
-            const color = COLOR_SECCION[section.title] ?? 'var(--accent)';
-            const Icono = iconoModulo(section.title);
-            const pendientes = section.items.reduce((s, i) => s + contadorDe(i, contador), 0);
-            // Dashboard y Novedades: dos accesos independientes, sin cabecera ni desplegable
-            if (section.title === SECCION_INICIO) {
-              return (
-                <div key={section.title} className="nav-seccion nav-seccion--plana">
-                  {section.items.map(item => <NavEscritorio key={item.key} item={item} pathname={location.pathname} contador={contador} />)}
-                </div>
-              );
-            }
-            return (
-              <div key={section.title} className={`nav-seccion${abierta ? ' nav-seccion--abierta' : ''}`} style={{ ['--seccion' as string]: color }}>
-                <button type="button" className="nav-seccion__cab" aria-expanded={abierta} title={section.title}
-                  onClick={() => setSeccionAbierta(abierta ? null : section.title)}>
-                  <span className="nav-seccion__icono" aria-hidden>
-                    <Icono size={17} strokeWidth={2} />
-                    {!abierta && pendientes > 0 && <span className="nav-seccion__aviso" />}
-                  </span>
-                  <span className="nav-seccion__titulo sidebar__texto">{section.title}</span>
-                  {!abierta && pendientes > 0 && <span className="nav-seccion__pendientes sidebar__texto">{pendientes}</span>}
-                  <ChevronDown size={14} aria-hidden className="nav-seccion__flecha sidebar__texto" />
-                </button>
-                {abierta && indicadores.data?.[section.title] && (
-                  <div className="nav-seccion__indicador sidebar__texto">{indicadores.data[section.title]}</div>
-                )}
-                {abierta && section.items.map((item, i) => (
-                  <div key={item.key} className="nav-seccion__item" style={{ ['--i' as string]: i }}>
-                    <NavEscritorio item={item} pathname={location.pathname} contador={contador} />
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </nav>
-
-        <div className="sidebar__footer">
-          <NavLink to="/perfil" className="user-chip">
-            <AvatarPropio name={user.name} accent />
-            <div className="sidebar__texto" style={{ minWidth: 0, flex: 1 }}>
-              <div className="user-chip__name">{user.name}</div>
-              <div className="user-chip__role">{user.roleName}</div>
-            </div>
-          </NavLink>
-          <div className="sidebar__acciones">
-            {!app.standalone && app.canPrompt && (
-              <button type="button" className="nav-item" onClick={() => void app.install()}>
-                <Download size={18} strokeWidth={1.9} />
-                <span className="sidebar__texto">Instalar aplicación</span>
-              </button>
-            )}
-            <button type="button" className="nav-item" onClick={() => setPaletaAbierta(true)}>
-              <Search size={18} strokeWidth={1.9} />
-              <span className="sidebar__texto">Buscar pantalla (Ctrl+K)</span>
-            </button>
-            <button type="button" className="nav-item" onClick={alternarFoco} aria-pressed={modoFoco}>
-              <EyeOff size={18} strokeWidth={1.9} />
-              <span className="sidebar__texto">{modoFoco ? 'Modo foco: activo' : 'Modo foco'}</span>
-            </button>
-            <button type="button" className="nav-item" onClick={alternarMenuFijo} aria-pressed={menuFijo}>
-              {menuFijo ? <PanelLeftClose size={18} strokeWidth={1.9} /> : <PanelLeftOpen size={18} strokeWidth={1.9} />}
-              <span className="sidebar__texto">{menuFijo ? 'Contraer menú' : 'Fijar menú abierto'}</span>
-            </button>
-            <div className="sidebar__salida">
-              <button type="button" className="nav-item sidebar__salir" onClick={logout}>
-                <LogOut size={18} strokeWidth={1.9} />
-                <span className="sidebar__texto">Cerrar sesión</span>
-              </button>
-              <ThemeButton className="sidebar__tema" />
-            </div>
-          </div>
-        </div>
-      </div>
-      </aside>
+      <SidebarRiel modulos={modulosRiel} favoritos={favoritosItems.map(o => ({ key: o.key, label: o.label, to: o.to!, icon: o.icon }))}
+        activo={moduloRielActivo} contador={contadorTotal} esActivo={item => isActive(item, location.pathname)} inicio={homePath(can)}
+        usuario={{ name: user.name, roleName: user.roleName, companyName: user.companyName }}
+        fijo={menuFijo} onFijo={alternarMenuFijo} modoFoco={modoFoco} onFoco={alternarFoco} onBuscar={() => setPaletaAbierta(true)} onSalir={logout}
+        instalar={!app.standalone && app.canPrompt ? () => { void app.install(); } : null} />
 
       <div className="app__contenido">
         <header className={`topbar${scrolled ? ' is-scrolled' : ''}`}>
@@ -344,11 +232,9 @@ export function AppShell() {
         <PaletaComandos opciones={opcionesPaleta} favoritos={favoritos} onToggleFavorito={alternarFavorito}
           onElegir={elegirOpcion} onCerrar={() => setPaletaAbierta(false)} />
       )}
-      <Sheet open={!!moduloSheet} onClose={() => setModuloAbierto(null)} title={moduloSheet?.title ?? ''}>
+      <Sheet open={!!moduloSheet} onClose={() => setModuloAbierto(null)} title={moduloSheet?.title ?? ''} anclaAbajo>
         {moduloSheet && (
-          <div className="modulo-lista">
-            <ListaModulo items={moduloSheet.items} pathname={location.pathname} contador={contador} onNavegar={() => setModuloAbierto(null)} />
-          </div>
+          <ListaModulo items={moduloSheet.items} pathname={location.pathname} contador={contador} onNavegar={() => setModuloAbierto(null)} />
         )}
       </Sheet>
 
@@ -417,7 +303,8 @@ export function AppShell() {
 
 function isActive(item: NavItem, pathname: string) {
   if (!item.to) return false;
-  return item.to === '/' ? pathname === '/' : pathname.startsWith(item.to);
+  const base = item.activoEn ?? item.to;
+  return base === '/' ? pathname === '/' : pathname.startsWith(base);
 }
 
 const SECCIONES_AJUSTES = ['Configuración'];
@@ -427,8 +314,16 @@ const SECCION_INICIO = 'Dashboard';
 const ICONOS_MODULO: Record<string, LucideIcon> = {
   Operaciones: Route, 'Operaciones Marsisa': Route, Flota: Truck, Mantenimiento: Wrench, 'Almacén': Boxes,
   Gerencia: ShieldCheck, RRHH: Users, 'Tesorería': Banknote, Conductor: IdCard, Seguridad: ShieldCheck, Directorio: Contact, Herramientas: FileStack, Dashboard: House,
+  Solicitudes: ClipboardCheck, Terceros: Handshake, Contabilidad: Calculator,
 };
 const iconoModulo = (titulo: string): LucideIcon => ICONOS_MODULO[titulo] ?? Boxes;
+// Color de cada módulo en la barra inferior (suave en reposo, fuerte cuando está elegido)
+const COLORES_MODULO: Record<string, string> = {
+  Dashboard: '#0a84ff', 'Configuración': '#8e8e93', Operaciones: '#007aff', 'Operaciones Marsisa': '#007aff', Flota: '#00a884', Mantenimiento: '#ff9500', 'Almacén': '#af52de',
+  Solicitudes: '#ff2d55', Gerencia: '#5856d6', RRHH: '#30b0c7', 'Tesorería': '#34c759', Terceros: '#a2845e', Contabilidad: '#5856d6',
+  Conductor: '#30b0c7', Seguridad: '#ff3b30', Directorio: '#007aff', Herramientas: '#8e8e93',
+};
+const colorModulo = (titulo: string) => COLORES_MODULO[titulo] ?? colorIcono(titulo);
 // El nombre del módulo va completo, tal cual aparece en el menú
 const etiquetaModulo = (titulo: string) => titulo;
 
@@ -444,75 +339,58 @@ function tieneActivo(item: NavItem, pathname: string): boolean {
   return isActive(item, pathname) || !!item.children?.some(c => tieneActivo(c, pathname));
 }
 
-// nivel: 0 = directo bajo la sección; 1 y 2+ = submódulos (se sangran a la derecha de su padre)
-function NavEscritorio({ item, pathname, contador, nivel = 0 }: { item: NavItem; pathname: string; contador: Contador; nivel?: number }) {
-  const hayActivo = !!item.children?.some(c => tieneActivo(c, pathname));
-  const [abierto, setAbierto] = useState(hayActivo);
-  useEffect(() => { if (hayActivo) setAbierto(true); }, [hayActivo]);
-
-  if (item.children) {
-    return (
-      <div className={`nav-grupo${hayActivo ? ' nav-grupo--activo' : ''}`}>
-        <button type="button" className={`nav-item nav-grupo__cab nav-item--n${Math.min(nivel, 2)}`} aria-expanded={abierto} onClick={() => setAbierto(v => !v)}>
-          <item.icon size={18} strokeWidth={1.9} />
-          <span className="sidebar__texto">{item.label}</span>
-          <ChevronDown size={16} aria-hidden className={`nav-grupo__flecha sidebar__texto${abierto ? ' nav-grupo__flecha--abierta' : ''}`} />
-        </button>
-        {abierto && (
-          <div className={`nav-grupo__hijos nav-grupo__hijos--n${Math.min(nivel + 1, 2)}`}>
-            {item.children.map(c => <NavEscritorio key={c.key} item={c} pathname={pathname} contador={contador} nivel={nivel + 1} />)}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  const contenido = (
-    <>
-      <item.icon size={18} strokeWidth={1.9} />
-      <span className="sidebar__texto">{item.label}</span>
-      <Insignia item={item} contador={contador} className="nav-item__contador sidebar__texto" />
-      {item.pronto && <span className="nav-item__tag sidebar__texto">Pronto</span>}
-    </>
-  );
-  if (item.pronto) return <span className={`nav-item nav-item--soon nav-item--n${Math.min(nivel, 2)}`} aria-disabled="true">{contenido}</span>;
-  if (!item.to) return null;
-  return <NavLink to={item.to} end={item.to === '/'} className={`nav-item nav-item--n${Math.min(nivel, 2)}`}>{contenido}</NavLink>;
+// Celular: la lista de pantallas de un módulo, estilo Ajustes. Las pantallas sueltas van juntas en un grupo;
+// cada submenú es otro grupo con su título. La pantalla actual lleva ✓ y los pendientes su número.
+const COLORES_ICONO = ['#ff9500', '#007aff', '#34c759', '#af52de', '#ff2d55', '#30b0c7', '#ff3b30', '#5856d6', '#a2845e', '#00a884'];
+function colorIcono(clave: string) {
+  let h = 0;
+  for (const c of clave) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return COLORES_ICONO[h % COLORES_ICONO.length];
 }
 
-// Celular: la lista de pantallas de un módulo (los submenús salen como encabezado con sus opciones)
 function ListaModulo({ items, pathname, contador, onNavegar }: { items: NavItem[]; pathname: string; contador: Contador; onNavegar: () => void }) {
+  const grupos: { key: string; titulo?: string; filas: NavItem[] }[] = [];
+  for (const item of items) {
+    if (item.children) grupos.push({ key: item.key, titulo: item.label, filas: item.children });
+    else {
+      const ultimo = grupos[grupos.length - 1];
+      if (ultimo && !ultimo.titulo) ultimo.filas.push(item);
+      else grupos.push({ key: `suelto-${item.key}`, filas: [item] });
+    }
+  }
+  let i = 0;
   return (
-    <>
-      {items.map(item => item.children ? (
-        <div key={item.key} className="more-section">
-          <div className="list__header">{item.label}</div>
-          <div className="modulo-lista">
-            {item.children.map(c => <FilaModulo key={c.key} item={c} activa={isActive(c, pathname)} contador={contador} onNavegar={onNavegar} />)}
+    <div className="modulo-lista">
+      {grupos.map(g => (
+        <section key={g.key} className="modulo-grupo">
+          {g.titulo && <h3 className="modulo-grupo__titulo" style={{ '--i': i++ } as React.CSSProperties}>{g.titulo}</h3>}
+          <div className="modulo-grupo__filas">
+            {g.filas.map(c => <FilaModulo key={c.key} item={c} orden={i++} activa={isActive(c, pathname)} contador={contador} onNavegar={onNavegar} />)}
           </div>
-        </div>
-      ) : (
-        <FilaModulo key={item.key} item={item} activa={isActive(item, pathname)} contador={contador} onNavegar={onNavegar} />
+        </section>
       ))}
-    </>
+    </div>
   );
 }
 
-function FilaModulo({ item, activa, contador, onNavegar }: { item: NavItem; activa: boolean; contador: Contador; onNavegar: () => void }) {
+function FilaModulo({ item, orden, activa, contador, onNavegar }: { item: NavItem; orden: number; activa: boolean; contador: Contador; onNavegar: () => void }) {
+  const estilo = { '--i': orden, '--icono': colorIcono(item.key) } as React.CSSProperties;
   const contenido = (
     <>
-      <span className="modulo-fila__icono"><item.icon size={20} strokeWidth={1.9} /></span>
+      <span className="modulo-fila__icono"><item.icon size={22} strokeWidth={1.8} /></span>
       <span className="modulo-fila__texto">{item.label}</span>
-      <Insignia item={item} contador={contador} className="nav-item__contador" />
+      <Insignia item={item} contador={contador} className="modulo-fila__contador" />
       {item.pronto
         ? <span className="nav-item__tag">Pronto</span>
-        : <ChevronRight size={18} className="modulo-fila__flecha" />}
+        : activa
+          ? <Check size={18} strokeWidth={2.4} className="modulo-fila__check" aria-label="Estás aquí" />
+          : <ChevronRight size={17} className="modulo-fila__flecha" />}
     </>
   );
-  if (item.pronto) return <span className="modulo-fila modulo-fila--pronto" aria-disabled="true">{contenido}</span>;
+  if (item.pronto) return <span className="modulo-fila modulo-fila--pronto" style={estilo} aria-disabled="true">{contenido}</span>;
   if (!item.to) return null;
   const clase = `modulo-fila${activa ? ' modulo-fila--activa' : ''}`;
-  return <NavLink to={item.to} end={item.to === '/'} className={clase} onClick={onNavegar}>{contenido}</NavLink>;
+  return <NavLink to={item.to} end={item.to === '/'} className={clase} style={estilo} onClick={onNavegar}>{contenido}</NavLink>;
 }
 
 function AjusteSeccion({ section, activa, contador }: { section: NavSection; activa: string; contador: Contador }) {

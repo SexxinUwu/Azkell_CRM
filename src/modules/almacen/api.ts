@@ -173,6 +173,8 @@ export interface EntradaInv {
   autoriza: string | null;
   aprobado_por: string | null;
   aprobador_nombre?: string | null;
+  motivo_rechazo?: string | null;
+  fecha_rechazo?: string | null;
   fecha_aprobacion: string | null;
   centro_costo?: string | null;
   sub_motivo?: string | null;
@@ -210,6 +212,10 @@ export interface EntradaInv {
   detraccion_pct?: number | string | null;
   detraccion_tc?: number | string | null;
   detraccion_monto_pen?: number | string | null;
+  /** Retención del 3 % (migración 63): 'auto' o 'no' (quitada a mano); el monto lo calcula el servidor */
+  retencion_modo?: string | null;
+  retencion_pct?: number | string | null;
+  retencion_monto_pen?: number | string | null;
   detraccion_constancia?: string | null;
   detraccion_pagada_en?: string | null;
 }
@@ -247,6 +253,8 @@ export interface ItemEnvio {
 /** Cuerpo de alta y edición de una orden (POST / PUT /almacen/entradas) */
 export interface PayloadEntrada {
   fecha: string;
+  /** Filas de cotización vinculadas: se recuerdan para el proveedor (articulos_equivalencias) */
+  equivalencias?: Array<{ clave: string; codigo: string | null; texto: string | null; inventario_id: string }>;
   serie?: string;
   numero_correlativo?: string;
   tipo_orden: string;
@@ -278,6 +286,8 @@ export interface PayloadEntrada {
   nc_sugeridas?: number[];
   /** Detracción: código del tipo ('' la quita; undefined no toca lo guardado) */
   detraccion_codigo?: string;
+  /** Retención del 3 %: 'auto' (la decide el servidor) o 'no' (quitada a mano) */
+  retencion_modo?: 'auto' | 'no';
   detraccion_pct?: number;
   detraccion_tc?: number;
   items: ItemEnvio[];
@@ -356,6 +366,32 @@ export async function subirCotizacion(file: File): Promise<string> {
   const put = await fetch(url.uploadUrl, { method: 'PUT', body: file, headers: { 'Content-Type': file.type || 'application/pdf' } });
   if (!put.ok) throw new Error('Error transfiriendo el archivo a AWS S3');
   return url.fileUrl ?? '';
+}
+
+/** Cotización leída con IA (services/cotizacion_lectura.js). No guarda nada. */
+export interface CotizacionLeida {
+  proveedor_nombre: string | null;
+  proveedor_ruc: string | null;
+  numero: string | null;
+  fecha: string | null;
+  moneda: 'PEN' | 'USD';
+  precios_incluyen_igv: boolean | null;
+  condicion_pago: 'A crédito' | 'Al contado' | null;
+  dias_credito: number | null;
+  subtotal: number | null;
+  igv: number | null;
+  total: number | null;
+  items: Array<{ codigo: string | null; descripcion: string | null; marca: string | null; cantidad: number; unidad: string | null; precio_unitario: number; importe: number }>;
+  /** Lo ya vinculado antes con este proveedor (tabla articulos_equivalencias) */
+  equivalencias?: Array<{ clave: string; inventario_id: string }>;
+}
+
+export async function leerCotizacion(file: File): Promise<CotizacionLeida> {
+  const fd = new FormData();
+  fd.append('archivo', file);
+  const r = await api<{ ok: boolean; datos?: CotizacionLeida; error?: string }>('/almacen/entradas/leer-cotizacion', { method: 'POST', body: fd });
+  if (!r.ok || !r.datos) throw new Error(r.error || 'No se pudo leer la cotización');
+  return r.datos;
 }
 
 export async function eliminarAdjunto(id: string, tipo: TipoAdjunto) {
@@ -544,9 +580,9 @@ export async function solicitarMateriales(data: Partial<SalidaInv> & { items: It
 /** Despacha los ítems indicados (o todos si la lista va vacía). Lo no despachado pasa a una salida pendiente nueva. */
 /** `lotes`: lotes escaneados en el picking por línea ({ [idLínea]: [{ numero, cantidad }] }); lo que no traiga lote sale por PEPS (el más antiguo primero) */
 /** `llantas`: por línea (id del ítem), los códigos de fuego de las llantas que se entregan (obligatorio en las líneas que son llantas) */
-export async function despacharSalida(id: number, itemIds: number[], usuario: string, lotes?: Record<string, Array<{ numero: number; cantidad: number }>>, cantidades?: Record<string, number>, llantas?: Record<string, string[]>) {
+export async function despacharSalida(id: number, itemIds: number[], usuario: string, lotes?: Record<string, Array<{ numero: number; cantidad: number }>>, cantidades?: Record<string, number>, llantas?: Record<string, string[]>, verificacion?: string) {
   return api<{ ok?: boolean; parcial?: boolean; nuevo_pendiente_id?: string | number }>(`/almacen/salidas/${id}`, {
-    method: 'PUT', body: { accion: 'despachar', item_ids: itemIds, usuario, ...(lotes && Object.keys(lotes).length ? { lotes } : {}), ...(cantidades && Object.keys(cantidades).length ? { cantidades } : {}), ...(llantas && Object.keys(llantas).length ? { llantas } : {}) },
+    method: 'PUT', body: { accion: 'despachar', item_ids: itemIds, usuario, ...(lotes && Object.keys(lotes).length ? { lotes } : {}), ...(cantidades && Object.keys(cantidades).length ? { cantidades } : {}), ...(llantas && Object.keys(llantas).length ? { llantas } : {}), ...(verificacion ? { verificacion } : {}) },
   });
 }
 
@@ -706,6 +742,10 @@ export interface ProveedorInv {
   estado: string | null;
   /** Todas sus cuentas bancarias (la orden de compra elige una) */
   cuentas?: CuentaProveedor[];
+  /** Condición ante la SUNAT (migración 63): si tiene cualquiera de las tres, no se le retiene el 3 % */
+  buen_contribuyente?: boolean;
+  agente_retencion?: boolean;
+  agente_percepcion?: boolean;
 }
 
 interface ProveedorServidor {
@@ -721,6 +761,9 @@ interface ProveedorServidor {
   observaciones: string | null;
   cuentas?: Array<{ banco: string | null; moneda: string | null; numero_cuenta: string | null; tipo_cuenta?: string | null; cci?: string | null; detraccion?: number | boolean | null }>;
   contactos?: Array<{ id: number; nombre: string; cargo: string | null; telefono: string | null; email: string | null; principal: number | boolean }>;
+  buen_contribuyente?: number | boolean | null;
+  agente_retencion?: number | boolean | null;
+  agente_percepcion?: number | boolean | null;
 }
 
 function proveedorDesdeServidor(p: ProveedorServidor): ProveedorInv {
@@ -748,6 +791,9 @@ function proveedorDesdeServidor(p: ProveedorServidor): ProveedorInv {
     cuentas: (p.cuentas ?? []).map(c => ({
       banco: c.banco, moneda: c.moneda, numero_cuenta: c.numero_cuenta, tipo_cuenta: c.tipo_cuenta ?? null, cci: c.cci ?? null, detraccion: c.detraccion ? true : false,
     })),
+    buen_contribuyente: !!Number(p.buen_contribuyente ?? 0),
+    agente_retencion: !!Number(p.agente_retencion ?? 0),
+    agente_percepcion: !!Number(p.agente_percepcion ?? 0),
   };
 }
 
@@ -765,6 +811,9 @@ function proveedorAServidor(d: Partial<ProveedorInv>): Record<string, unknown> {
     estado: d.estado ?? 'Activo',
     observaciones: obs || null,
     ...(d.contactos ? { contactos: d.contactos.map(k => ({ nombre: k.nombre, cargo: k.cargo, telefono: k.telefono, email: k.email, principal: k.principal })) } : {}),
+    ...(d.buen_contribuyente !== undefined ? { buen_contribuyente: d.buen_contribuyente } : {}),
+    ...(d.agente_retencion !== undefined ? { agente_retencion: d.agente_retencion } : {}),
+    ...(d.agente_percepcion !== undefined ? { agente_percepcion: d.agente_percepcion } : {}),
   };
 }
 
@@ -858,9 +907,10 @@ export interface RecepcionOC {
   historial_recepciones: HistorialRecepcion[];
 }
 
-export function useRecepcionesOC() {
+export function useRecepcionesOC(opciones: { enabled?: boolean } = {}) {
   return useQuery<RecepcionOC[]>({
     queryKey: ['almacen', 'recepciones-oc'],
+    enabled: opciones.enabled ?? true,
     queryFn: () => api<RecepcionOC[]>('/almacen/recepciones-oc').then(r => (Array.isArray(r) ? r : [])),
     staleTime: 30_000,
   });

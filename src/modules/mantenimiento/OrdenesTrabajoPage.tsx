@@ -113,12 +113,14 @@ function useBacklog(placa?: string) {
 
 // Pestañas de estado (igual que el clásico). 'Todas' no filtra por estado.
 const ESTADOS_PESTANA: Record<string, readonly string[]> = {
+  Abiertas: ['Pendiente', 'En Proceso', 'Pausada'],
   Pendientes: ['Pendiente'],
   'En Proceso': ['En Proceso', 'Pausada'],
   Finalizadas: ['Finalizado', 'Cerrada'],
 };
 const PESTANAS_OT: Array<{ clave: string; etiqueta: string }> = [
   { clave: 'Todas', etiqueta: 'Todos' },
+  { clave: 'Abiertas', etiqueta: 'Abiertas' },
   { clave: 'Pendientes', etiqueta: 'Pendientes' },
   { clave: 'En Proceso', etiqueta: 'En Proceso' },
   { clave: 'Finalizadas', etiqueta: 'Finalizadas' },
@@ -165,7 +167,9 @@ export function OrdenesTrabajoPage() {
   const [tab, setTab]           = useState<'OTs' | 'Backlog'>(() => (location.search.includes('tab=backlog') ? 'Backlog' : 'OTs'));
   useEffect(() => { if (location.search.includes('tab=backlog')) setTab('Backlog'); }, [location.search]);
   const [busqueda, setBusqueda] = useState('');
-  const [filtroEstado, setFiltroEstado] = useState<string>('Todas');
+  // ?estado=abiertas (desde la isla del menú) abre las OT abiertas: pendientes, en proceso y pausadas
+  const [filtroEstado, setFiltroEstado] = useState<string>(() => (location.search.includes('estado=abiertas') ? 'Abiertas' : 'Todas'));
+  useEffect(() => { if (location.search.includes('estado=abiertas')) { setTab('OTs'); setFiltroEstado('Abiertas'); } }, [location.search]);
   const [fOT, setFOT]           = useState('');
   const [fPlaca, setFPlaca]     = useState('');
   const [fMes, setFMes]         = useState('');
@@ -221,7 +225,7 @@ export function OrdenesTrabajoPage() {
     if (fDesde || fHasta || fMes) {
       return { desde: fDesde || (fMes ? fMes + '-01' : ''), hasta: fHasta || (fMes ? finDeMes(fMes) : hoy) };
     }
-    const est = filtroEstado === 'Pendientes' || filtroEstado === 'En Proceso' ? ESTADOS_PESTANA[filtroEstado] : undefined;
+    const est = filtroEstado === 'Pendientes' || filtroEstado === 'En Proceso' || filtroEstado === 'Abiertas' ? ESTADOS_PESTANA[filtroEstado] : undefined;
     if (est) {
       const fechas = ots.filter(o => est.includes(o.estado)).map(otFecha).filter(f => f !== '—').sort();
       return { desde: fechas[0] ?? hoy, hasta: hoy };

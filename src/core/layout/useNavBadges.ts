@@ -10,7 +10,7 @@ const lista = <T,>(r: unknown): T[] => (Array.isArray(r) ? (r as T[]) : ((r as {
 
 const pendienteOC = (o: Estado) => {
   const s = (o.estado ?? '').toLowerCase();
-  return s.includes('pendiente') || s.includes('registrad') || s === '' || !o.estado;
+  return s.includes('pendiente') || s.includes('registrad') || s.includes('observad') || s === '' || !o.estado;
 };
 
 const pendienteCaja = (m: Estado) => {
@@ -20,7 +20,7 @@ const pendienteCaja = (m: Estado) => {
 
 export function useNavBadges(activo: boolean): Record<string, number> {
   const oc = useQuery({
-    queryKey: ['gerencia', 'aprobaciones-oc'],
+    queryKey: ['gerencia', 'aprobaciones-oc', 'menu'],
     queryFn: () => api('/almacen/entradas').then(r => lista<Estado>(r)),
     enabled: activo,
     staleTime: 30_000,

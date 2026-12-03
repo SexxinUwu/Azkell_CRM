@@ -240,6 +240,7 @@ const { asignarServicioAOT } = require('../services/ot_servicios');
 const lotesInv = require('../services/almacen_lotes');
 const asigLlantas = require('../services/neumaticos_asignacion');
 const detraccionOc = require('../services/detraccion');
+const retencionOc = require('../services/retencion');
 const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
 
     function getDb(req) {
@@ -269,6 +270,23 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 return originalJson(data);
             };
         }
+        next();
+    });
+
+    // ── Equivalencias de artículos por proveedor (filas de cotización vinculadas al generar o editar una orden) ──
+    // Se guardan solo si la orden se guardó bien; no cambian la respuesta ni la frenan.
+    router.use((req, res, next) => {
+        if (!['POST', 'PUT'].includes(req.method) || !/^\/entradas(\/[^/]+)?$/.test(req.path) || req.path === '/entradas/leer-cotizacion') return next();
+        const lista = req.body && Array.isArray(req.body.equivalencias) ? req.body.equivalencias : null;
+        if (!lista || !lista.length || !req.body.proveedor_id) return next();
+        const original = res.json.bind(res);
+        res.json = function (data) {
+            if (res.statusCode < 400 && data && data.ok) {
+                const usuario = (req.user && (req.user.nombre || req.user.correo)) || req.body.creado_por || null;
+                require('../services/articulos_equivalencias').guardar(getDb(req), req.body.proveedor_id, lista, usuario);
+            }
+            return original(data);
+        };
         next();
     });
 
@@ -324,7 +342,8 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
     // ============================================================
     router.get('/proveedores', (req, res) => {
         const q = `
-        SELECT p.id, p.nombre, p.razon_social, p.tipo_documento, p.numero_documento, p.telefono, p.email, p.direccion, p.estado, p.observaciones, p.created_at, p.updated_at,
+        -- p.*: incluye la condición ante la SUNAT (buen contribuyente, agentes) cuando ya existe la migración 63
+        SELECT p.*,
                GROUP_CONCAT(DISTINCT m.marca ORDER BY m.marca SEPARATOR ', ') AS marcas,
                (
                    SELECT JSON_ARRAYAGG(
@@ -350,7 +369,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                ) AS contactos_json
         FROM proveedores_inv p
         LEFT JOIN proveedor_marcas_inv m ON m.proveedor_id = p.id
-        GROUP BY p.id, p.nombre, p.razon_social, p.tipo_documento, p.numero_documento, p.telefono, p.email, p.direccion, p.estado, p.observaciones, p.created_at, p.updated_at
+        GROUP BY p.id
         ORDER BY p.nombre
     `;
         asegurarCci(getDb(req), () => getDb(req).query(q, (err, rows) => {
@@ -484,6 +503,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 [id, nombre, razon_social || null, tipo_documento || 'RUC', numero_documento || null, telefono || null, email || null, direccion || null, estado || 'Activo', observaciones || null],
                 (err2) => {
                     if (err2) return res.status(500).json({ error: err2.message });
+                    retencionOc.guardarCondicionProveedor(promesa(getDb(req)), id, req.body);
                     const finalizar = () => {
                         if (typeof logAudit === 'function' && (req.body && req.body.usuario)) { logAudit((req.body && req.body.usuario), req.baseUrl ? req.baseUrl.split('/').pop() : 'sistema', req.method === 'POST' ? 'CREÓ' : req.method === 'PUT' ? 'MODIFICÓ' : req.method === 'DELETE' ? 'ELIMINÓ' : 'ACCIÓN', req.path); }
                         res.json({ ok: true, id });
@@ -516,6 +536,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
             [nombre, razon_social || null, tipo_documento || 'RUC', numero_documento || null, telefono || null, email || null, direccion || null, estado || 'Activo', observaciones || null, id],
             (err) => {
                 if (err) return res.status(500).json({ error: err.message });
+                retencionOc.guardarCondicionProveedor(promesa(getDb(req)), id, req.body);
                 const finalizar = () => {
                     if (typeof logAudit === 'function' && (req.body && req.body.usuario)) { logAudit((req.body && req.body.usuario), req.baseUrl ? req.baseUrl.split('/').pop() : 'sistema', req.method === 'POST' ? 'CREÓ' : req.method === 'PUT' ? 'MODIFICÓ' : req.method === 'DELETE' ? 'ELIMINÓ' : 'ACCIÓN', req.path); }
                     res.json({ ok: true });
@@ -1713,7 +1734,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 const entradaIds = (rows || []).map(r => r.id);
 
                 // Mapear usuarios, proveedores y los ítems detallados sin límite de bytes
-                const [usuariosMap, provsMap, itemsMap] = await Promise.all([
+                const [usuariosMap, provsMap, itemsMap, rechazosMap] = await Promise.all([
                     new Promise(resU => {
                         tdb.query('SELECT nombre, correo, idUsuario FROM usuarios', (eU, rU) => {
                             const uMap = {};
@@ -1777,6 +1798,14 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                                 resItems(map);
                             }
                         );
+                    }),
+                    // Rechazos hechos desde el enlace de aprobación (WhatsApp/correo): motivo y hora quedan en el token
+                    new Promise(resR => {
+                        tdb.query("SELECT codigo, motivo_rechazo, usado_en FROM oc_approval_tokens WHERE estado = 'RECHAZADO' ORDER BY usado_en ASC", (eR, rR) => {
+                            const m = {};
+                            if (!eR && rR) rR.forEach(t => { if (t.codigo) m[t.codigo] = { motivo: t.motivo_rechazo || null, fecha: t.usado_en || null }; });
+                            resR(m);
+                        });
                     })
                 ]);
 
@@ -1796,6 +1825,14 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                     // Resolver creador_nombre
                     const creadorKey = (r.creado_por || '').toLowerCase().trim();
                     r.creador_nombre = usuariosMap[creadorKey] || usuariosMap[r.creado_por] || r.creado_por || 'SISTEMA';
+
+                    // Rechazo: motivo y hora (del enlace de aprobación, o la nota que dejó Gerencia en la app)
+                    if (String(r.estado || '').toLowerCase().startsWith('rechaz')) {
+                        const rz = rechazosMap[r.id];
+                        const nota = /\[Nota Gerencia: ([^\]]*)\]/.exec(String(r.observaciones || ''));
+                        r.motivo_rechazo = (rz && rz.motivo) || (nota ? nota[1] : null);
+                        r.fecha_rechazo = (rz && rz.fecha) || r.fecha_aprobacion || null;
+                    }
 
                     // Resolver aprobador_nombre
                     const aprobKey = (r.aprobado_por || '').toLowerCase().trim();
@@ -1889,6 +1926,35 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
         }
     };
     router.get('/entradas/upload-url', _handleUploadUrlEntradas);
+
+    // Lee la cotización del proveedor (PDF o foto) con IA y propone proveedor, condiciones y filas. No guarda nada.
+    // Se responde con res.send (no res.json) para que el registro automático de Almacén no la anote como una creación.
+    router.post('/entradas/leer-cotizacion', _multerInv.single('archivo'), async (req, res) => {
+        const enviar = (status, cuerpo) => res.status(status).type('json').send(JSON.stringify(cuerpo));
+        try {
+            if (!req.file) return enviar(400, { ok: false, error: 'Sube el PDF o la foto de la cotización.' });
+            const { leerCotizacion } = require('../services/cotizacion_lectura');
+            const usoIA = require('../services/asistente_uso');
+            const pdf = /\.pdf$/i.test(req.file.originalname || '');
+            const mime = pdf ? 'application/pdf' : (req.file.mimetype || '');
+            const traza = usoIA.nuevaTrazaLectura();
+            const descripcion = `Cotización ${String(req.file.originalname || '').slice(0, 120)} (${Math.round(req.file.size / 1024)} KB)`;
+            let datos;
+            try {
+                datos = await leerCotizacion(req.file.buffer, mime, traza);
+            } catch (e) {
+                usoIA.registrarLectura(req, 'lectura_cotizacion', traza, { ok: false, descripcion, error: e.message, httpStatus: e.status || 502 });
+                return enviar(e.status || 502, { ok: false, error: e.message });
+            }
+            usoIA.registrarLectura(req, 'lectura_cotizacion', traza, { ok: true, descripcion, respuesta: JSON.stringify(datos).slice(0, 4000) });
+            // Lo que ya se vinculó antes con este proveedor (por RUC) se vincula solo
+            const { equivalencias } = await require('../services/articulos_equivalencias').dePorRuc(getDb(req), datos.proveedor_ruc);
+            enviar(200, { ok: true, datos: { ...datos, equivalencias } });
+        } catch (e) {
+            console.error('leer-cotizacion:', e);
+            enviar(500, { ok: false, error: e.message });
+        }
+    });
     router.post('/entradas/upload-url', _handleUploadUrlEntradas);
 
     router.get('/entradas/:id', async (req, res) => {
@@ -1993,6 +2059,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                     if (err2) return res.status(500).json({ error: err2.message });
                     guardarNcSugeridas(tdb, id, req.body.nc_sugeridas);
                 guardarDetraccion(tdb, id, req.body, { moneda, total_pen, tc });
+                guardarRetencionOrden(tdb, id, req.body, { total_pen });
                     auditar(tdb, actorDe(req), {
                         action: 'CREATE', entity: 'warehouse-entry', entityId: id,
                         summary: `Registró la entrada ${id} de ${proveedor_nombre || 'proveedor sin nombre'} por ${moneda === 'USD' ? 'US$' : 'S/'} ${Number(total_pen || 0).toFixed(2)}`,
@@ -2201,6 +2268,12 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
     };
     // Detracción (SPOT) de la orden: el tipo y el porcentaje vienen del formulario; el monto en soles lo calcula el servidor con el total
     // Si el formulario no manda los campos (pantalla antigua), no se toca lo guardado; si manda el tipo vacío, se quita la detracción
+    // Retención del 3 %: el servidor la decide (empresa agente, sin detracción, proveedor no exceptuado, total > S/ 700).
+    // El formulario solo manda el modo: 'auto' o 'no' (quitada a mano). Si no lo manda (pantalla antigua), no se toca.
+    const guardarRetencionOrden = (tdb, id, body, { total_pen }) => {
+        if (!body || body.retencion_modo === undefined) return;
+        retencionOc.guardarOrden(promesa(tdb), id, { modo: body.retencion_modo, proveedorId: body.proveedor_id, detraccionCodigo: body.detraccion_codigo, totalPen: total_pen });
+    };
     const guardarDetraccion = (tdb, id, body, { moneda, total_pen, tc }) => {
         if (!body || body.detraccion_codigo === undefined) return;
         detraccionOc.camposDeOrden(promesa(tdb), body, { moneda, totalPen: total_pen, tipoCambioOrden: tc })
@@ -2331,6 +2404,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 if (err) return res.status(500).json({ error: err.message });
                 guardarNcSugeridas(tdb, id, req.body.nc_sugeridas);
                 guardarDetraccion(tdb, id, req.body, { moneda, total_pen, tc });
+                guardarRetencionOrden(tdb, id, req.body, { total_pen });
 
                 // Delete old details
                 tdb.query('DELETE FROM detalle_entradas_inv WHERE entrada_id=?', [id], (errDel) => {
@@ -2460,6 +2534,14 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 setFields.push('autoriza=?');
                 params.push(aprobadorVal);
                 setFields.push('fecha_aprobacion=NOW()');
+            } else if (estado.toLowerCase().startsWith('rechaz')) {
+                // Hora del rechazo (quién ya va en aprobado_por)
+                setFields.push('fecha_aprobacion=NOW()');
+            } else if (estado.toLowerCase().startsWith('anul')) {
+                // Anulación: quién, cuándo y por qué
+                setFields.push('anulado_por=?', 'fecha_anulacion=NOW()');
+                params.push(aprobadorVal);
+                if (comentario && String(comentario).trim()) { setFields.push('motivo_anulacion=?'); params.push(String(comentario).trim().slice(0, 255)); }
             } else if (estado.toLowerCase() === 'registrado') {
                 setFields.push('fecha_aprobacion=NULL');
             }
@@ -3002,9 +3084,19 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                     });
                 });
 
+                // El solicitante se guarda como correo, DNI o nombre: se muestra el nombre del usuario
+                targetDb.query('SELECT nombre, correo, dni, idUsuario FROM usuarios', (eU, rU) => {
+                const nombres = {};
+                if (!eU) (rU || []).forEach(u => {
+                    if (!u.nombre) return;
+                    if (u.correo) nombres[String(u.correo).toLowerCase().trim()] = u.nombre;
+                    if (u.dni) nombres[String(u.dni).trim()] = u.nombre;
+                    if (u.idUsuario) nombres[String(u.idUsuario)] = u.nombre;
+                });
                 const result = rows.map(r => {
                     let sol = (r.solicitante_nombre || r.creado_por || '').trim();
-                    if (sol && sol.includes('@')) {
+                    if (sol && nombres[sol.toLowerCase()]) sol = nombres[sol.toLowerCase()];
+                    else if (sol && sol.includes('@')) {
                         let uName = sol.split('@')[0].replace(/[._-]/g, ' ');
                         sol = uName.charAt(0).toUpperCase() + uName.slice(1);
                     }
@@ -3015,6 +3107,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 });
 
                 res.json(result);
+                });
             });
         });
     });
@@ -3205,6 +3298,14 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
 
                     if (aDespachar.length === 0) {
                         return res.status(400).json({ error: 'Debes seleccionar al menos un repuesto para despachar.' });
+                    }
+                }
+
+                // Salidas grandes o caras: no se entregan sin escanear (más de 5 artículos o más de S/ 500)
+                if (req.body && req.body.verificacion === 'sin_escanear') {
+                    const montoSalida = rowsStk.reduce((s, r) => s + (Number(r.importe) || (Number(r.cantidad) || 0) * (Number(r.costo_unitario) || 0)), 0);
+                    if (rowsStk.length > 5 || montoSalida > 500) {
+                        return res.status(400).json({ error: 'Esta salida tiene más de 5 artículos o pasa de S/ 500: escanea los artículos para despacharla.' });
                     }
                 }
 

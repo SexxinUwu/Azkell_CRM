@@ -202,3 +202,100 @@
 .sal-escaneo__aviso--ok { background: rgba(52, 199, 89, .16); color: #15803d; }
 .sal-escaneo__aviso--warn { background: rgba(245, 158, 11, .18); color: #b45309; }
 .sal-escaneo__aviso--error { background: rgba(255, 59, 48, .14); color: #b4232a; }
+
+/* ═══ Salida (rediseño): escanear primero, la lista se arma sola, el último leído arriba ═══ */
+.sal2 { display: flex; flex-direction: column; gap: var(--s-3); }
+.sal2-pasos { display: flex; gap: 6px; margin: -4px 0 var(--s-3); }
+.sal2-pasos__barra { flex: 1; height: 4px; border-radius: 4px; background: var(--fill-1); transition: background .25s; }
+.sal2-pasos__barra--on { background: #af52de; }
+.sal2-escaner { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--r-lg); border: 1.5px dashed color-mix(in srgb, #af52de 55%, transparent); background: color-mix(in srgb, #af52de 7%, var(--surface)); }
+.sal2-escaner--error { border-color: color-mix(in srgb, var(--red) 60%, transparent); }
+.sal2-escaner__cab { display: flex; align-items: center; gap: 12px; color: #8944ab; }
+.sal2-escaner__cab div { display: flex; flex-direction: column; }
+.sal2-escaner__cab strong { font-size: 1rem; font-weight: 600; }
+.sal2-escaner__cab span { font-size: 0.75rem; color: var(--label-2); }
+.sal2-escaner__fila { display: flex; gap: 8px; }
+.sal2-escaner__campo { flex: 1; min-width: 0; min-height: 48px; font-size: 1.0625rem; letter-spacing: .02em; }
+.sal2-buscar { display: flex; gap: 8px; align-items: center; }
+.sal2-buscar__campo { flex: 1; min-width: 0; }
+.sal2-vacio { margin: 0; padding: 28px 12px; text-align: center; font-size: 0.875rem; color: var(--label-3); border: 1px solid var(--separator); border-radius: var(--r-lg); }
+.sal2-lista { list-style: none; margin: 0; padding: 0; border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 0 0 0.5px var(--separator); overflow: hidden; }
+.sal2-fila { position: relative; padding: 8px 10px 8px 12px; transition: background .6s; }
+.sal2-fila + .sal2-fila { border-top: 0.5px solid var(--separator); }
+.sal2-fila--nueva { background: color-mix(in srgb, #34c759 11%, transparent); }
+.sal2-fila--corto { background: color-mix(in srgb, #ff9500 10%, transparent); }
+.sal2-fila__linea { display: flex; align-items: center; gap: 10px; }
+.sal2-fila__ok { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%; background: color-mix(in srgb, #34c759 18%, transparent); color: #1f9d46; }
+.sal2-fila--corto .sal2-fila__ok { background: color-mix(in srgb, #ff9500 20%, transparent); color: #b45309; }
+.sal2-fila__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 4px 0; border: 0; background: none; font: inherit; text-align: left; color: var(--label); cursor: pointer; }
+.sal2-fila__texto strong { font-size: 0.9375rem; font-weight: 500; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sal2-fila__texto span { font-size: 0.75rem; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.sal2-paso { display: flex; align-items: center; flex: none; border-radius: 14px; background: var(--fill-1); padding: 3px; }
+.sal2-paso button { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--label); cursor: pointer; }
+.sal2-paso button:hover { background: var(--surface); }
+.sal2-paso button:active { transform: scale(.92); }
+.sal2-paso__n { width: 3.25rem; height: 40px; border: 0; background: transparent; text-align: center; font: inherit; font-size: 1.0625rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--label); }
+.sal2-paso__n:focus { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; background: var(--surface); }
+.sal2-fila__detalle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 0 4px 32px; font-size: 0.8125rem; color: var(--label-2); }
+.sal2-fila__detalle b { color: var(--label); font-weight: 600; }
+.sal2-fila__quitar { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border: 0; border-radius: var(--r-full); background: transparent; font: inherit; font-size: 0.8125rem; color: var(--red); cursor: pointer; }
+.sal2-fila__quitar:hover { background: color-mix(in srgb, var(--red) 10%, transparent); }
+.sal2-fila__aviso { margin: 2px 0 0 32px; font-size: 0.75rem; font-weight: 600; color: #b45309; }
+.sal2-resumen { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 0; border-radius: var(--r-lg); background: var(--fill-1); font: inherit; font-size: 0.875rem; color: var(--label-2); cursor: pointer; text-align: left; }
+.sal2-resumen strong { color: var(--label); font-weight: 600; }
+.sal2-resumen__editar { color: var(--accent-ink); font-weight: 600; }
+.sal2-pie { display: flex; align-items: center; gap: var(--s-2); width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+.sal2-pie__resumen { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.8125rem; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.sal2-pie__resumen strong { color: var(--label); font-weight: 600; font-size: 0.875rem; }
+@media (max-width: 639px) {
+  .sal2-pie__resumen { flex-basis: 100%; }
+  .sal2-pie .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .sal2-fila { transition: none; } }
+
+/* Inicio de una salida nueva: dos caminos (Desde una OT / Salida libre) y los pedidos del taller por recoger */
+.sal-ini__pregunta { margin: 0 0 var(--s-3); font-size: 0.9375rem; color: var(--label-2); }
+.sal-ini__titulo { margin: var(--s-5) 0 6px 14px; font-size: 0.8125rem; font-weight: 500; color: var(--label-2); }
+.sal-ini__grupo { border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 0 0 0.5px var(--separator); overflow: hidden; }
+.sal-ini__opcion, .sal-ini__pedido { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border: 0; background: transparent; font: inherit; text-align: left; color: var(--label); cursor: pointer; transition: background .15s; }
+.sal-ini__pedido { padding: 10px 16px; }
+.sal-ini__opcion + .sal-ini__opcion, .sal-ini__ot + .sal-ini__opcion, .sal-ini__pedido + .sal-ini__pedido { border-top: 0.5px solid var(--separator); }
+.sal-ini__opcion:hover, .sal-ini__pedido:hover { background: var(--fill-1); }
+.sal-ini__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sal-ini__texto strong { font-size: 1rem; font-weight: 600; }
+.sal-ini__pedido .sal-ini__texto strong { font-size: 0.9375rem; font-weight: 500; }
+.sal-ini__texto small { font-size: 0.8125rem; color: var(--label-2); }
+.sal-ini__n { min-width: 1.375rem; height: 1.375rem; padding: 0 7px; border-radius: 999px; display: grid; place-items: center; background: var(--red); color: #fff; font-size: 0.75rem; font-weight: 600; }
+.sal-ini__espera { font-size: 0.75rem; color: var(--label-2); white-space: nowrap; }
+.sal-ini__flecha { flex: none; color: var(--label-3); transition: transform .2s; }
+.sal-ini__ot { display: flex; flex-direction: column; gap: 6px; padding: 0 16px 14px 54px; }
+.sal-ini__ot small { font-size: 0.75rem; color: var(--label-2); }
+
+/* Tarjetas de salidas (rediseño): lo pendiente muestra cuánto espera y un botón grande para recogerlo */
+.sal-t2 { background: var(--surface); border-radius: var(--r-lg); box-shadow: 0 0 0 0.5px var(--separator), 0 1px 3px rgba(0,0,0,.04); overflow: hidden; min-width: 0; }
+.sal-t2--pendiente { box-shadow: inset 3px 0 0 #ff9500, 0 0 0 0.5px var(--separator), 0 1px 3px rgba(0,0,0,.04); }
+.sal-t2--anulado { opacity: .7; }
+.sal-t2__cuerpo { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 12px 14px 10px; border: 0; background: none; font: inherit; text-align: left; color: var(--label); cursor: pointer; min-width: 0; }
+.sal-t2__cab { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sal-t2__folio { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8125rem; font-weight: 700; color: var(--accent-ink); }
+.sal-t2__fecha { font-size: 0.75rem; color: var(--label-2); margin-right: auto; white-space: nowrap; }
+.sal-t2__espera { font-size: 0.75rem; font-weight: 600; color: #b45309; background: color-mix(in srgb, #ff9500 14%, transparent); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.sal-t2__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sal-t2__ot { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.75rem; font-weight: 600; color: #c2410c; }
+.sal-t2__resp { font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.sal-t2__art { font-size: 0.8125rem; color: var(--label-2); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.sal-t2__pie { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.8125rem; color: var(--label-2); }
+.sal-t2__pie strong { font-size: 1rem; color: var(--label); font-variant-numeric: tabular-nums; }
+.sal-t2__acciones { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 12px 10px; }
+.sal-t2__recoger { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border: 0; border-radius: 12px; background: #ff9500; color: #fff; font: inherit; font-size: 0.9375rem; font-weight: 600; cursor: pointer; }
+.sal-t2__recoger:active { transform: scale(.98); }
+.sal-acc { display: inline-flex; align-items: center; gap: 4px; }
+.sal-acc .btn.btn--icon.sal-acc__recoger { width: 30px; height: 30px; }
+.sal-estado { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
+.sal-estado small { font-size: 0.6875rem; color: #b45309; white-space: nowrap; }
+
+/* Casillas de seguimiento de salidas: cuatro (tres filtran; OT atendidas solo informa) */
+@media (min-width: 900px) { .oc-seguimiento.sal-seguimiento { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.oc-seg.sal-seg--info { cursor: default; }
+.oc-seg.sal-seg--info:hover { box-shadow: none; border-color: var(--separator); }
+.oc-seg.sal-seg--info:active { transform: none; }

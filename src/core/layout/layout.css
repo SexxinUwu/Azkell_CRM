@@ -467,34 +467,51 @@
 }
 .dock__item > svg, .dock__item > span:not(.dock__pill) { position: relative; z-index: 1; }
 .dock__item span:not(.dock__pill) { white-space: nowrap; }
-.dock__item[data-activo="true"] { color: var(--accent-ink); }
-.dock__item[data-activo="true"] svg { color: var(--accent); }
+/* Cada módulo con su color: icono suave en reposo; elegido, icono a todo color y fondo de su color */
+.dock__item > svg { color: color-mix(in srgb, var(--dock-color, var(--label-2)) 62%, transparent); transition: color .2s; }
+.dock__item[data-activo="true"] { color: color-mix(in srgb, var(--dock-color, var(--accent)) 72%, var(--label)); }
+.dock__item[data-activo="true"] svg { color: var(--dock-color, var(--accent)); }
 .dock__pill {
   position: absolute; inset: 0; z-index: 0; border-radius: var(--r-full);
-  background: var(--glass-lens);
+  background: color-mix(in srgb, var(--dock-color, var(--accent)) 15%, var(--glass-lens));
   box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.9), 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 2px 10px rgba(0, 0, 0, 0.08);
 }
 @media (min-width: 1024px) { .dock { display: none; } }
 
-/* ─── Hoja de módulo: lista de pantallas con ícono en baldosa ─── */
-.modulo-lista { display: flex; flex-direction: column; gap: var(--s-2); padding-bottom: var(--s-2); }
-/* Submódulos en el celular: sangrados bajo su sección, con guía vertical (igual que el menú de escritorio) */
-.more-section .modulo-lista { margin-left: 0.75rem; padding-left: 1rem; border-left: 2px solid var(--separator); }
+/* ─── Hoja de módulo: estilo Ajustes. Grupos con separadores finos, icono de color sin baldosa, ✓ donde estás ─── */
+.modulo-lista { display: flex; flex-direction: column; gap: 1.25rem; padding-bottom: var(--s-2); }
+.modulo-grupo__titulo {
+  margin: 0 0 0.375rem 1rem; font-size: 0.8125rem; font-weight: 500; color: var(--label-2);
+  animation: modulo-entra .42s cubic-bezier(.2,.9,.3,1) both; animation-delay: calc(var(--i, 0) * 28ms + 90ms);
+}
+.modulo-grupo__filas { background: var(--surface); border-radius: var(--r-lg); overflow: hidden; box-shadow: 0 0 0 0.5px var(--separator); }
 .modulo-fila {
-  display: flex; align-items: center; gap: var(--s-3);
-  padding: var(--s-3); border-radius: var(--r-lg);
-  background: var(--surface); box-shadow: var(--shadow-card);
-  color: var(--label); text-decoration: none; font: inherit; text-align: left; border: 0; width: 100%; cursor: pointer;
+  position: relative; display: flex; align-items: center; gap: 0.875rem;
+  min-height: 3.25rem; padding: 0.625rem 1rem;
+  background: transparent; color: var(--label); text-decoration: none; font: inherit; text-align: left; border: 0; width: 100%; cursor: pointer;
+  transition: background .15s;
+  animation: modulo-entra .42s cubic-bezier(.2,.9,.3,1) both; animation-delay: calc(var(--i, 0) * 28ms + 90ms);
 }
-.modulo-fila:active { transform: scale(0.985); }
-.modulo-fila__icono {
-  width: 2.5rem; height: 2.5rem; flex-shrink: 0; border-radius: var(--r-md);
-  display: grid; place-items: center; background: var(--accent-tint); color: var(--accent-ink);
+/* Separador fino que empieza donde empieza el texto, como en Ajustes */
+.modulo-fila + .modulo-fila::before {
+  content: ''; position: absolute; top: 0; right: 0; left: 3.375rem; border-top: 0.5px solid var(--separator);
 }
-.modulo-fila__texto { flex: 1; min-width: 0; font-weight: 600; font-size: 0.9375rem; }
+.modulo-fila:hover { background: var(--fill-1); text-decoration: none; }
+.modulo-fila:active { background: var(--fill-2, var(--fill-1)); }
+.modulo-fila__icono { display: grid; place-items: center; width: 1.5rem; flex-shrink: 0; color: var(--icono, var(--accent)); }
+.modulo-fila__texto { flex: 1; min-width: 0; font-weight: 400; font-size: 1rem; letter-spacing: -0.01em; }
 .modulo-fila__sub { display: block; font-weight: 400; font-size: 0.75rem; color: var(--label-2); }
-.modulo-fila--activa { box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow-card); }
 .modulo-fila__flecha { color: var(--label-3); flex-shrink: 0; }
+.modulo-fila__check { color: var(--accent); flex-shrink: 0; }
+.modulo-fila__contador {
+  min-width: 1.375rem; height: 1.375rem; padding: 0 0.4375rem; border-radius: 999px;
+  display: inline-grid; place-items: center; background: var(--red); color: #fff;
+  font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.modulo-fila--activa { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.modulo-fila--activa .modulo-fila__texto { font-weight: 600; color: var(--accent-ink); }
+@keyframes modulo-entra { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .modulo-fila, .modulo-grupo__titulo { animation: none; } }
 
 /* ─── Selector de color de la app ─── */
 .accent-picker { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; padding: var(--s-3) var(--s-4); }

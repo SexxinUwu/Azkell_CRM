@@ -4,11 +4,13 @@ import { createPortal } from 'react-dom';
 
 /**
  * Botón con su nombre al pasar el mouse o al enfocarlo con el teclado.
+ * En pantallas táctiles (sin mouse), mantener presionado muestra el nombre sin ejecutar la acción.
  * El rótulo se dibuja fuera de la tabla o tarjeta (portal), así que nunca lo recorta un contenedor con scroll u overflow.
  */
 export function BotonTip({ tip, className = '', children, onClick, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { tip: string }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const presion = useRef<{ timer?: number; mostrado: boolean }>({ mostrado: false });
   const mostrar = () => {
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
@@ -26,7 +28,22 @@ export function BotonTip({ tip, className = '', children, onClick, ...rest }: Bu
         onFocus={mostrar}
         onMouseLeave={() => setPos(null)}
         onBlur={() => setPos(null)}
-        onClick={e => { setPos(null); onClick?.(e); }}
+        onTouchStart={() => {
+          presion.current.mostrado = false;
+          presion.current.timer = window.setTimeout(() => {
+            presion.current.mostrado = true;
+            mostrar();
+            window.setTimeout(() => setPos(null), 1600);
+          }, 450);
+        }}
+        onTouchEnd={() => window.clearTimeout(presion.current.timer)}
+        onTouchMove={() => window.clearTimeout(presion.current.timer)}
+        onContextMenu={e => { if (presion.current.mostrado) e.preventDefault(); }}
+        onClick={e => {
+          // Tras mantener presionado solo se mostró el nombre: no se ejecuta la acción
+          if (presion.current.mostrado) { presion.current.mostrado = false; e.preventDefault(); return; }
+          setPos(null); onClick?.(e);
+        }}
         {...rest}
       >
         {children}

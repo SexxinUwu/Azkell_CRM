@@ -9,6 +9,8 @@ export interface DockItem {
   label: string;
   icon: LucideIcon;
   active: boolean;
+  /** Color del módulo: el icono va suave en reposo y fuerte cuando está elegido. Sin color, gris. */
+  color?: string;
   onSelect: () => void;
 }
 
@@ -24,8 +26,14 @@ export function ModuleDock({ items }: { items: DockItem[] }) {
 
   // Mantiene visible el módulo activo (al abrir la app o al navegar)
   useEffect(() => {
-    const el = riel.current?.querySelector<HTMLElement>('[data-activo="true"]');
-    el?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    // Espera a que la barra tenga su ancho final (al cargar la app todavía se está armando)
+    const t = window.setTimeout(() => {
+      const r = riel.current, el = r?.querySelector<HTMLElement>('[data-activo="true"]');
+      if (!r || !el) return;
+      const a = r.getBoundingClientRect(), b = el.getBoundingClientRect();
+      r.scrollTo({ left: r.scrollLeft + (b.left - a.left) - (a.width - b.width) / 2, behavior: reduce ? 'auto' : 'smooth' });
+    }, 250);
+    return () => window.clearTimeout(t);
   }, [activo, reduce]);
 
   return (
@@ -33,6 +41,7 @@ export function ModuleDock({ items }: { items: DockItem[] }) {
       <div className="dock__riel" ref={riel}>
         {items.map(it => (
           <button key={it.key} type="button" className="dock__item" data-activo={it.active}
+            style={it.color ? { '--dock-color': it.color } as React.CSSProperties : undefined}
             aria-current={it.active ? 'page' : undefined}
             onClick={() => { haptic('selection'); it.onSelect(); }}>
             {it.active && (

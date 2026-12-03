@@ -35,7 +35,9 @@ export interface NavItem {
   /** Todavía no existe en la app: se muestra deshabilitado con "Pronto" */
   pronto?: boolean;
   /** Contador de pendientes que aparece junto al nombre */
-  badge?: 'aprob-oc' | 'aprob-caja' | 'aprob-sol';
+  badge?: 'aprob-oc' | 'aprob-caja' | 'aprob-sol' | 'sal-pend';
+  /** Prefijo de ruta con el que cuenta como activo, si es más amplio que `to` (Terceros abre en clientes pero incluye proveedores y estaciones) */
+  activoEn?: string;
 }
 
 export interface NavSection {
@@ -171,7 +173,7 @@ const SECCIONES_BASE: NavSection[] = [
       { key: 'inventario', label: 'Inventario', to: '/almacen/inventario', icon: Boxes, permissions: ver('inv') },
       { key: 'entradas', label: 'Órdenes de compra', to: '/almacen/entradas', icon: PackagePlus, permissions: ver('ent_inv') },
       { key: 'recepcion', label: 'Recepción de compras', to: '/almacen/recepcion-compras', icon: PackagePlus, permissions: ver('rec_compras', 'ent_inv', 'inv') },
-      { key: 'salidas', label: 'Órdenes de salida', to: '/almacen/salidas', icon: PackageMinus, permissions: ver('sal_inv') },
+      { key: 'salidas', label: 'Órdenes de salida', to: '/almacen/salidas', icon: PackageMinus, permissions: ver('sal_inv'), badge: 'sal-pend' },
       { key: 'kardex', label: 'Kardex', to: '/almacen/kardex', icon: History, permissions: ver('kardex') },
       { key: 'almacen-notas-credito', label: 'Notas de crédito de proveedores', to: '/almacen/notas-credito', icon: ReceiptText, permissions: ver('alm_nc') },
       { key: 'almacen-otros', label: 'Otros', to: '/almacen/otros', icon: Layers, permissions: ver('almacen_otros') },
@@ -227,7 +229,7 @@ const SECCIONES_BASE: NavSection[] = [
   {
     title: 'Terceros',
     items: [
-      { key: 'terceros', label: 'Clientes, proveedores y estaciones', to: '/terceros/clientes', icon: Users, permissions: EDITAN_TERCEROS },
+      { key: 'terceros', label: 'Clientes, proveedores y estaciones', to: '/terceros/clientes', activoEn: '/terceros', icon: Users, permissions: EDITAN_TERCEROS },
     ],
   },
   {

@@ -10,6 +10,18 @@ const { asignarServicioAOT } = require('../services/ot_servicios');
 const eventosNotif = require('../services/notificaciones_eventos');
 const { sendApprovalWhatsapp, sendDecisionConfirmationWhatsapp, sendTreasuryNotificationWhatsapp } = require('../services/whatsappService');
 
+// Estado de la orden en Almacén (entradas_inv), que es el que manda. null si no se pudo leer.
+async function estadoEntrada(tdb, codigo) {
+    try {
+        const [r] = await tdb.query('SELECT estado FROM entradas_inv WHERE id = ? LIMIT 1', [codigo]);
+        return r && r[0] ? String(r[0].estado || '') : null;
+    } catch (e) { return null; }
+}
+// Por aprobar: la misma regla que usa el enlace al decidir (solo Registrado)
+function esPendienteDecision(estado) {
+    return /^registrad/i.test(String(estado || '').trim());
+}
+
 module.exports = function (db, broadcast, logAudit) {
     const router = express.Router();
 
@@ -222,6 +234,9 @@ module.exports = function (db, broadcast, logAudit) {
 
             const record = rows[0];
             const isExpired = new Date() > new Date(record.expira_en);
+            // Decidida en el sistema: el enlace se muestra como usado (sin botones)
+            const estadoSistema = await estadoEntrada(tdb, record.codigo);
+            const decididaEnSistema = !!estadoSistema && !esPendienteDecision(estadoSistema);
 
             // 1. Obtener Logo y Nombre de la Empresa del Tenant
             let empresaNombre = 'MARSISA. FLEET';
@@ -309,7 +324,7 @@ module.exports = function (db, broadcast, logAudit) {
                 empresa_logo: empresaLogo,
                 sustento_cotizacion_url: presignedSustentoUrl,
                 is_expired: isExpired,
-                is_used: record.token_estado !== 'PENDIENTE',
+                is_used: record.token_estado !== 'PENDIENTE' || decididaEnSistema,
                 items,
                 ...datosEntrada
             });

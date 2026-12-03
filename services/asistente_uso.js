@@ -16,7 +16,7 @@ function ahoraLima() {
 /** Nombre de cada función del sistema que usa (o registra) el asistente */
 const NOMBRE_ORIGEN = {
     chat: 'Asistente (chat)', reporte_directo: 'Reporte pedido por texto (sin IA)', reporte_descarga: 'Descarga de reporte (sin IA)',
-    sunarp: 'Lectura de SUNARP', lectura_guia: 'Lectura de guías de remisión', lectura_vale: 'Lectura de vouchers de combustible', lectura_papeleta: 'Lectura de papeletas',
+    sunarp: 'Lectura de SUNARP', lectura_guia: 'Lectura de guías de remisión', lectura_vale: 'Lectura de vouchers de combustible', lectura_papeleta: 'Lectura de papeletas', lectura_cotizacion: 'Lectura de cotizaciones',
 };
 
 const tope = (v, n) => (v == null ? null : String(v).slice(0, n));

@@ -1,6 +1,7 @@
 import '../mantenimiento/mant.css';
 import './mov.css';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ArrowLeftRight, Printer, SearchX } from 'lucide-react';
 import { FileSpreadsheet, FilePdf } from '../../core/ui/IconosArchivo';
 import { PageLoader } from '../../core/ui/Button';
@@ -60,10 +61,14 @@ export function MovimientosPage() {
   const bancos = useBancos();
   const [busqueda, setBusqueda] = useState('');
   const [tipo, setTipo] = useState<Tipo>('');
-  const [estado, setEstado] = useState('PROCESADO');
+  // ?periodo=hoy (desde la isla del menú): los movimientos de hoy, en cualquier estado
+  const location = useLocation();
+  const soloHoy = location.search.includes('periodo=hoy');
+  const [estado, setEstado] = useState(soloHoy ? '' : 'PROCESADO');
   const [banco, setBanco] = useState('');
-  const [desde, setDesde] = useState(primerDiaMesLima);
+  const [desde, setDesde] = useState(soloHoy ? hoyLima : primerDiaMesLima);
   const [hasta, setHasta] = useState(hoyLima);
+  useEffect(() => { if (soloHoy) { setEstado(''); setDesde(hoyLima()); setHasta(hoyLima()); } }, [soloHoy, location.key]);
   const [abierto, setAbierto] = useState<MovimientoTesoreria | null>(null);
 
   // El período y el estado viajan al servidor; el resto se filtra en la pantalla

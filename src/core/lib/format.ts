@@ -57,6 +57,9 @@ function partesSinZona(v: Date | string | null | undefined) {
 /** "16/10/2026" — fecha peruana dd/mm/aaaa */
 export function formatFechaPe(v: Date | string | null | undefined): string {
   if (v == null || v === '') return '—';
+  // Columna DATE leída por el servidor en UTC ("2026-12-03T00:00:00.000Z"): es un día, no una hora; no se corre al anterior
+  const dia = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})T00:00:00(?:\.000)?Z$/.exec(v) : null;
+  if (dia) return `${dia[3]}/${dia[2]}/${dia[1]}`;
   const p = partesSinZona(v);
   if (p) return `${p[3]}/${p[2]}/${p[1]}`;
   const d = new Date(v);
