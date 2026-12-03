@@ -5,6 +5,7 @@ const { uploadToS3, getPresignedUrl, s3KeyFromUrl } = require('../utils/s3');
 const { createApprovalToken } = require('../services/ocApprovalService');
 const { normalizarCondicion } = require('../services/condicion_oc');
 const { audit: auditar } = require('../services/auditoria');
+const logAuditoria = require('../services/log_auditoria');
 const { asignarServicioAOT } = require('../services/ot_servicios');
 const eventosNotif = require('../services/notificaciones_eventos');
 const { sendApprovalWhatsapp, sendDecisionConfirmationWhatsapp, sendTreasuryNotificationWhatsapp } = require('../services/whatsappService');
@@ -353,6 +354,16 @@ module.exports = function (db, broadcast, logAudit) {
                 return res.status(410).json({ error: 'Este enlace de aprobación ha expirado (vigencia de 24 horas).' });
             }
 
+            // La orden pudo decidirse en el sistema después de enviar el enlace: el enlace ya no la cambia
+            const [[entradaActual]] = await tdb.query('SELECT estado, aprobado_por FROM entradas_inv WHERE id = ?', [tok.codigo]);
+            const estadoActual = String((entradaActual && entradaActual.estado) || '');
+            if (entradaActual && !/^registrad/i.test(estadoActual)) {
+                const decidida = /^(rechaz|anul)/i.test(estadoActual) ? 'RECHAZADO' : 'APROBADO';
+                await tdb.query("UPDATE oc_approval_tokens SET estado = ?, usado_en = NOW() WHERE id = ? AND estado = 'PENDIENTE'", [decidida, tok.id]);
+                const quien = entradaActual.aprobado_por && !/^direcci/i.test(entradaActual.aprobado_por) ? ` por ${entradaActual.aprobado_por}` : '';
+                return res.status(409).json({ error: `La orden ${tok.codigo} ya fue revisada en Azkell Fleet${quien} (estado: ${estadoActual}). Si hay que cambiarla, hazlo desde el sistema.` });
+            }
+
             const newOcStatus = action === 'APPROVE' ? 'APROBADA' : 'RECHAZADA';
             const newTokStatus = action === 'APPROVE' ? 'APROBADO' : 'RECHAZADO';
             
@@ -382,11 +393,16 @@ module.exports = function (db, broadcast, logAudit) {
             );
 
             // Almacén y Tesorería leen entradas_inv: si no se puede actualizar, se revierte todo (sin aprobación a medias)
+            // Solo si sigue por aprobar (evita pisar una decisión tomada en el sistema mientras tanto). El motivo del rechazo
+            // queda como nota de Gerencia, igual que al rechazar desde el sistema, para que la orden muestre por qué.
+            const motivo = String(reason || '').trim();
             const [entradaActualizada] = await tdb.query(
-                `UPDATE entradas_inv SET estado = ?, autoriza = ?, aprobado_por = ?, fecha_aprobacion = NOW() WHERE id = ?`,
-                [newOcStatus === 'APROBADA' ? 'Aprobado' : 'Rechazado', aprobador, aprobador, tok.codigo]
+                `UPDATE entradas_inv SET estado = ?, autoriza = ?, aprobado_por = ?, fecha_aprobacion = NOW()
+                     ${motivo ? ', observaciones = CONCAT(COALESCE(observaciones, ""), " [Nota Gerencia: ", ?, "]")' : ''}
+                 WHERE id = ? AND estado = 'Registrado'`,
+                [newOcStatus === 'APROBADA' ? 'Aprobado' : 'Rechazado', aprobador, aprobador, ...(motivo ? [motivo] : []), tok.codigo]
             );
-            if (!entradaActualizada.affectedRows) throw new Error(`No se encontró la orden ${tok.codigo} en Almacén`);
+            if (!entradaActualizada.affectedRows) throw new Error(`La orden ${tok.codigo} ya no está por aprobar en Almacén`);
 
             // Actualizar Token a consumido
             await tdb.query(
@@ -404,6 +420,13 @@ module.exports = function (db, broadcast, logAudit) {
             // Si es una orden de servicio con OT, al aprobarse por el enlace también se asigna sola a su OT
             if (newOcStatus === 'APROBADA') asignarServicioAOT(getDb(req), tok.codigo, { userName: aprobador });
             auditar(tdb, { userName: aprobador }, { action: newOcStatus === 'APROBADA' ? 'APPROVE' : 'REJECT', entity: 'purchase-order', entityId: tok.codigo, summary: `${newOcStatus === 'APROBADA' ? 'Aprobó' : 'Rechazó'} la orden ${tok.codigo} por WhatsApp (${aprobador})` });
+            // También en Sistema › Auditoría (log_auditoria), con la misma forma que una aprobación hecha en el sistema
+            const estadoNuevo = newOcStatus === 'APROBADA' ? 'Aprobado' : 'Rechazado';
+            logAuditoria.registrar(tdb, {
+                usuario: `${aprobador} (enlace de WhatsApp)`, ip: req.ip || '', metodo: 'PUT', ruta: `/almacen/entradas/${tok.codigo}/estado`,
+                modulo: 'almacen', accion: 'editar', body: { estado: estadoNuevo, comentario: motivo, usuario: aprobador, via: 'WhatsApp' },
+                antes: { id: tok.codigo, estado: 'Registrado' }, despues: { ok: true, estado: estadoNuevo, aprobado_por: aprobador },
+            });
 
             const tenantSlug = req.tenantSlug || (req.headers.host ? req.headers.host.split('.')[0] : null);
 
