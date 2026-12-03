@@ -1,24 +1,31 @@
 import '../../core/ui/acciones-iconos.css';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Ban, Check, CircleAlert, CreditCard, Eye, Package, Paperclip, Shield, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Ban, Check, CircleAlert, Eye, FileText, Package, Paperclip, Plus, Shield, Trash2, X } from 'lucide-react';
 import { FilePdf, Pencil } from '../../core/ui/IconosArchivo';
+import { Button } from '../../core/ui/Button';
+import { BotonTip } from '../../core/ui/BotonTip';
 import { formatFechaHoraPe, formatFechaPe, formatMoneda } from '../../core/lib/format';
-import { type EntradaInv } from './api';
+import { type EntradaInv, type RecepcionOC } from './api';
 import {
-  codigoLimpio, descripcionArticulo, desgloseIgv, esCredito, estadoPagable, etiquetaEstadoOrden, esServicio,
-  numeroALetras, situacionOt, type TonoEstado,
+  codigoLimpio, desgloseIgv, esCredito, etiquetaEstadoOrden, esServicio,
+  numeroALetras, recepcionDe, situacionOt, type TonoEstado,
 } from './entradaReglas';
+import { documentosDe } from './ordenesSeguimiento';
+import { ArticulosRecepcion } from './ordenesUi';
 import { motivoDeSubMotivo } from './motivosCatalogo';
 import { useMotivosGastos } from '../tesoreria/api';
 import './entradas.css';
 
 interface Props {
   entrada: EntradaInv;
+  /** Recepción de la orden (fechas y cantidades de cada entrega), si ya está en Recepciones */
+  recepcion?: RecepcionOC;
+  /** Lo que llegó de cada línea; null mientras carga */
+  recibidos?: Array<number | null> | null;
   onVolver: () => void;
   onEditar?: () => void;
   onAdjuntos?: () => void;
-  /** Confirma el pago (Tesorería). Solo se ofrece si la orden está aprobada y el usuario puede pagar. */
-  onConfirmarPago?: () => void;
+  /** Confirma el pago (Tesorería). Va en el menú: este módulo no paga. */
   onAnular?: () => void;
   onEliminar?: () => void;
   onPdf: () => void;
@@ -41,249 +48,261 @@ function notaGerencia(texto: string): string {
   return (m ? m[1] : t.replace(/\[Nota Gerencia:\s*/gi, '').replace(/\]/g, '')).trim();
 }
 
-const fechaCorta = (s: string | null | undefined) => (s ? formatFechaPe(String(s).split('T')[0]) : '—');
+const fechaCorta = (s: string | null | undefined) => (s ? formatFechaPe(String(s).split(/[T ]/)[0]) : '—');
+
+/** Suma días a una fecha AAAA-MM-DD */
+function masDias(iso: string, dias: number): string {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+interface PasoRecorrido { titulo: string; texto: ReactNode; estado: EstadoPaso }
 
 export function EntradaDetalle({
-  entrada: e, onEditar, onAdjuntos, onConfirmarPago, onAnular, onEliminar, onPdf, onVistaPrevia, generandoPdf, unidadDe,
+  entrada: e, recepcion, recibidos, onEditar, onAdjuntos, onAnular, onEliminar, onPdf, onVistaPrevia, generandoPdf, unidadDe,
 }: Props) {
-  const items = e.items ?? [];
+  const items = useMemo(() => (e.items ?? []).map(it => ({ ...it, item_unidad: it.item_unidad || unidadDe(it.inventario_id) || undefined })), [e.items, unidadDe]);
   const moneda = e.moneda === 'USD' ? 'USD' : 'PEN';
-  // Importe de la orden en su moneda (el costo de los artículos y el stock no cambian aunque una nota de crédito compense parte del pago)
   const tcOrden = Number(e.tipo_cambio) || 0;
   const totalOrdenDetalle = e.total_oc != null ? (Number(e.total_oc) || 0) : (moneda === 'USD' && tcOrden > 0 ? (Number(e.total_pen) || 0) / tcOrden : (Number(e.total_pen) || 0));
-  const totalCant = items.reduce((s, it) => s + (Number(it.cantidad) || 0), 0);
   const totalCalc = items.reduce((s, it) => s + (Number(it.importe) || (Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0)), 0);
-  const tc = Number(e.tipo_cambio) || 0;
-  // Total en la moneda de la orden (el total en soles del servidor no sirve para una orden en dólares)
-  const totalReal = totalCalc > 0 ? totalCalc : (moneda === 'USD' && tc > 0 ? (Number(e.total_pen) || 0) / tc : (Number(e.total_pen) || 0));
+  const totalReal = totalCalc > 0 ? totalCalc : totalOrdenDetalle;
   const { gravado, igv, conIgv } = desgloseIgv(totalReal, e.tipo_igv);
-  const recibido = Number(e.total_recibido) || 0;
-  const pct = totalCant > 0 ? Math.min(100, Math.round((recibido / totalCant) * 100)) : 0;
+  const av = recepcionDe(e);
+  const pct = av.pedido > 0 ? Math.min(100, Math.round((av.recibido / av.pedido) * 100)) : 0;
 
   const est = String(e.estado || 'REGISTRADA').toUpperCase().trim();
-  const anulado = est.includes('ANULAD') || est.includes('RECHAZAD');
+  const rechazado = est.includes('RECHAZAD');
+  const anulado = est.includes('ANULAD') || rechazado;
   const observado = est.includes('OBSERVAD');
   const aprobado = ['APROBADO', 'APROBADA', 'AUTORIZADO', 'AUTORIZADA'].includes(est);
   const procesado = ['PROCESADO', 'PROCESADA', 'PAGADO', 'PAGADA'].includes(est);
-  const recepCompleta = procesado && totalCant > 0 && recibido >= totalCant;
-  const recepParcial = procesado && recibido > 0 && recibido < totalCant;
-  const aprobadoReal = aprobado || procesado || recepCompleta;
-  const aprobador = aprobadoReal
-    ? (e.aprobador_nombre || e.aprobado_por || e.autoriza || 'Gerencia')
-    : (observado || anulado ? (e.aprobador_nombre || e.aprobado_por || '') : '—');
+  const aprobadoReal = aprobado || procesado || av.estado === 'COMPLETO';
+  const aprobador = e.aprobador_nombre || e.aprobado_por || (aprobadoReal ? (e.autoriza || 'Gerencia') : '');
   const etiqueta = etiquetaEstadoOrden(e);
-
-  // Al contado: la orden se paga antes de recepcionar. A crédito: se recepciona con V°B° y el pago va después.
   const contado = !esCredito(e.condicion_pago);
   const diasCredito = Number(e.dias_credito || e.dias_pagar) || 0;
-  // Almacén confirma solo compras al contado; las compras a crédito las paga Tesorería
-  const pagable = estadoPagable(e.estado) && contado;
+  const pagoOk = procesado || !!e.fecha_pago;
+  const fechaIso = String(e.fecha || e.created_at || '').split(/[T ]/)[0];
 
-  // Banner de estado (texto como en el clásico)
-  let banner: { tono: string; titulo: string; texto: string };
-  if (anulado) {
-    const motivo = notaGerencia(e.motivo_anulacion || e.observaciones || '');
-    // Con la columna nueva se dice quién anuló y cuándo, y aparte quién la había aprobado
-    const quien = e.anulado_por ? `Anulada por ${e.anulado_por}${e.fecha_anulacion ? ` el ${formatFechaHoraPe(e.fecha_anulacion)}` : ''}` : '';
-    const aprobo = e.anulado_por && e.aprobado_por && !/^direcci[oó]n/i.test(e.aprobado_por) && e.fecha_aprobacion ? ` · Había sido aprobada por ${aprobador}` : '';
-    banner = e.anulado_por
-      ? { tono: 'oc-banner--rojo', titulo: 'ANULADA', texto: `${quien}${motivo ? ` · Motivo: “${motivo}”` : ''}${aprobo}.` }
-      : { tono: 'oc-banner--rojo', titulo: 'ANULADA', texto: motivo ? `Motivo${aprobador ? ` (${aprobador})` : ''}: “${motivo}”` : 'Orden de compra anulada o rechazada.' };
+  // Aviso solo cuando la orden se detuvo (anulada u observada)
+  let aviso: { tono: string; titulo: string; texto: string } | null = null;
+  // Rechazada (Gerencia no la aprobó) y anulada (se dio de baja) son cosas distintas: cada una con quién, cuándo y por qué
+  const quienRechazo = e.aprobador_nombre || e.aprobado_por || 'Gerencia';
+  const fechaRechazo = e.fecha_rechazo || e.fecha_aprobacion || null;
+  const motivoRechazo = (e.motivo_rechazo || (/\[Nota Gerencia/i.test(e.observaciones || '') ? notaGerencia(e.observaciones || '') : '') || '').trim();
+  const motivoAnulacion = notaGerencia(e.motivo_anulacion || '').trim();
+  if (rechazado) {
+    aviso = {
+      tono: 'oc-banner--rojo', titulo: 'RECHAZADA',
+      texto: `Rechazada por ${quienRechazo}${fechaRechazo ? ` el ${formatFechaHoraPe(fechaRechazo)}` : ''} · ${motivoRechazo ? `Motivo: “${motivoRechazo}”` : 'No dejó motivo'}.`,
+    };
+  } else if (anulado) {
+    const quien = e.anulado_por ? `Anulada por ${e.anulado_por}${e.fecha_anulacion ? ` el ${formatFechaHoraPe(e.fecha_anulacion)}` : ''}` : 'No quedó registrado quién la anuló';
+    aviso = { tono: 'oc-banner--rojo', titulo: 'ANULADA', texto: `${quien} · ${motivoAnulacion ? `Motivo: “${motivoAnulacion}”` : 'Sin motivo registrado'}.` };
   } else if (observado) {
     const obs = notaGerencia(e.observaciones || '');
-    banner = { tono: 'oc-banner--ambar', titulo: 'OBSERVADA', texto: obs ? `Observación${aprobador ? ` (${aprobador})` : ''}: “${obs}”` : 'Requiere subsanación o visto bueno directivo.' };
-  } else if (recepCompleta) {
-    banner = { tono: 'oc-banner--verde', titulo: 'RECEPCIONADA 100 %', texto: 'Mercadería recepcionada en su totalidad en almacén central.' };
-  } else if (recepParcial) {
-    banner = { tono: 'oc-banner--azul', titulo: `RECEPCIÓN PARCIAL (${pct} %)`, texto: `Recepción física en curso: ${recibido} de ${totalCant} unidades recibidas.` };
-  } else if (procesado) {
-    banner = { tono: 'oc-banner--azul', titulo: 'PROCESADA', texto: 'Pago registrado por Tesorería · En camino a almacén.' };
-  } else if (aprobado) {
-    const vb = `V°B° presupuestario concedido por ${aprobador}.`;
-    banner = contado
-      ? { tono: 'oc-banner--ambar', titulo: 'APROBADA · PAGO PENDIENTE', texto: `${vb} Al contado: confirma el pago para que la orden pase a recepción.` }
-      : { tono: 'oc-banner--verde', titulo: 'APROBADA', texto: `${vb} A crédito${diasCredito ? ` a ${diasCredito} días` : ''}: ya puede recepcionarse.` };
-  } else {
-    banner = { tono: 'oc-banner--gris', titulo: 'REGISTRADA', texto: 'En espera de visto bueno presupuestario por Gerencia.' };
+    aviso = { tono: 'oc-banner--ambar', titulo: 'OBSERVADA', texto: obs ? `Observación${aprobador ? ` (${aprobador})` : ''}: “${obs}”` : 'Requiere subsanación o visto bueno de Gerencia.' };
   }
 
-  // Línea de vida: registro → aprobación → pago → recepción
-  const estadoAprob: EstadoPaso = anulado ? 'rojo' : observado ? 'alerta' : aprobadoReal ? 'hecho' : 'actual';
-  const pagoOk = procesado || recepCompleta;
-  const estadoPago: EstadoPaso = pagoOk ? 'hecho' : aprobadoReal ? 'actual' : 'pendiente';
-  const estadoRecep: EstadoPaso = recepCompleta ? 'hecho' : (recepParcial || pagoOk) ? 'actual' : 'pendiente';
-  const pasos: Array<{ titulo: string; texto: string; estado: EstadoPaso; icono: ReactNode }> = [
-    { titulo: 'Registro', texto: fechaCorta(e.fecha || e.created_at), estado: 'hecho', icono: <Check size={16} strokeWidth={2.4} /> },
-    { titulo: 'Aprobación', texto: aprobador || '—', estado: estadoAprob, icono: observado ? <CircleAlert size={16} /> : anulado ? <X size={16} /> : <Shield size={16} /> },
-    { titulo: 'Pago', texto: pagoOk ? 'Pago registrado' : (contado && aprobadoReal ? 'Al contado · pendiente' : 'Por liquidar'), estado: estadoPago, icono: <CreditCard size={16} /> },
-    { titulo: 'Recepción', texto: recepCompleta ? '100 % recepcionado' : recepParcial ? `${pct} % recepcionado` : (contado && aprobado ? 'Tras el pago' : '0 % recepcionado'), estado: estadoRecep, icono: <Package size={16} /> },
-  ];
-  const avance = pasos.reduce((s, p) => s + (p.estado === 'hecho' ? 1 : p.estado === 'actual' ? 0.5 : 0), 0);
-  const fraccionLinea = Math.min(1, Math.max(0, avance / (pasos.length - 1)));
+  // Entregas de la recepción, agrupadas por fecha de recepción
+  const entregas = useMemo(() => {
+    const m = new Map<string, { fecha: string; usuario: string; unidades: number }>();
+    (recepcion?.historial_recepciones ?? []).forEach(h => {
+      const k = String(h.recepcion_id);
+      const x = m.get(k) ?? { fecha: h.fecha_recepcion, usuario: h.usuario || '', unidades: 0 };
+      x.unidades += Number(h.cantidad_recibida) || 0;
+      m.set(k, x);
+    });
+    return [...m.values()].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  }, [recepcion]);
 
-  const docs = [
-    { etiqueta: 'Cotización', url: e.url_cotizacion_presigned || e.url_cotizacion },
-    { etiqueta: 'Factura', url: e.url_factura_presigned || e.url_factura },
-    { etiqueta: 'Voucher', url: e.url_voucher_presigned || e.url_voucher },
+  // Recorrido de la orden (solo para ver: aprobar, recibir y pagar se hacen en sus módulos)
+  const f = (n: number) => n.toLocaleString('es-PE', { maximumFractionDigits: 2 });
+  const recorrido: PasoRecorrido[] = [
+    { titulo: 'Registrada', estado: 'hecho', texto: <>{e.created_at ? formatFechaHoraPe(e.created_at) : fechaCorta(e.fecha)}{(e.creador_nombre || e.creado_por) ? <> · por {e.creador_nombre || e.creado_por}</> : null}</> },
+    rechazado ? { titulo: 'Rechazada por Gerencia', estado: 'rojo', texto: `${quienRechazo}${fechaRechazo ? ` · ${formatFechaHoraPe(fechaRechazo)}` : ''}${motivoRechazo ? ` · “${motivoRechazo}”` : ''}` }
+      : anulado ? { titulo: 'Anulada', estado: 'rojo', texto: e.anulado_por ? `${e.anulado_por}${e.fecha_anulacion ? ` · ${formatFechaHoraPe(e.fecha_anulacion)}` : ''}${motivoAnulacion ? ` · “${motivoAnulacion}”` : ''}` : 'Sin registro de quién la anuló' }
+      : observado ? { titulo: 'Observada por Gerencia', estado: 'alerta', texto: aprobador || 'Requiere subsanación' }
+      : aprobadoReal ? { titulo: 'Aprobada por Gerencia', estado: 'hecho', texto: `${aprobador}${e.fecha_aprobacion ? ` · ${fechaCorta(e.fecha_aprobacion)}` : ''}` }
+      : { titulo: 'Espera aprobación', estado: 'actual', texto: e.autoriza ? `La autoriza ${e.autoriza}` : 'En Gerencia' },
   ];
+  if (!anulado && av.estado !== 'SIN_ITEMS') {
+    recorrido.push({
+      titulo: av.estado === 'COMPLETO' ? 'Recepcionada' : av.estado === 'PARCIAL' ? `Recepción en almacén · ${pct} %` : 'Recepción en almacén',
+      estado: av.estado === 'COMPLETO' ? 'hecho' : av.estado === 'PARCIAL' ? 'actual' : 'pendiente',
+      texto: entregas.length
+        ? <span className="ocd-entregas">{entregas.map((x, i) => <span key={i}>{fechaCorta(x.fecha)}: {f(x.unidades)} {x.unidades === 1 ? 'unidad' : 'unidades'}{x.usuario ? ` · ${x.usuario}` : ''}</span>)}</span>
+        : av.estado === 'COMPLETO' ? `Llegaron ${f(av.recibido)} de ${f(av.pedido)}` : av.estado === 'PARCIAL' ? `Llegaron ${f(av.recibido)} de ${f(av.pedido)}`
+        : contado && !pagoOk ? 'Al contado: se recibe después del pago' : 'Aún no llega nada',
+    });
+  }
+  if (!anulado) {
+    const vence = !contado && diasCredito && fechaIso ? masDias(fechaIso, diasCredito) : null;
+    recorrido.push({
+      titulo: pagoOk ? 'Pagada por Tesorería' : 'Pago por Tesorería',
+      estado: pagoOk ? 'hecho' : 'pendiente',
+      texto: pagoOk ? `${e.pagado_por || 'Tesorería'}${e.fecha_pago ? ` · ${fechaCorta(e.fecha_pago)}` : ''}${e.numero_operacion ? ` · Op. ${e.numero_operacion}` : ''}`
+        : vence ? `Vence el ${formatFechaPe(vence)} (crédito ${diasCredito} días)` : 'Al contado',
+    });
+  }
+
+  const d = documentosDe(e);
+  // El voucher solo se ve: lo carga Tesorería desde su módulo al pagar
+  const docs: Array<{ nombre: string; url: string | null; nota: string; subible: boolean }> = [
+    { nombre: 'Cotización', url: d.cotizacion, nota: 'Del proveedor, antes de aprobar', subible: true },
+    { nombre: 'Factura', url: d.factura, nota: 'Llega con la mercadería', subible: true },
+    { nombre: 'Voucher', url: d.voucher, nota: 'Lo carga Tesorería al pagar', subible: false },
+  ];
+  const listos = docs.filter(x => x.url).length;
 
   // Motivos: los mismos campos del formulario
   const motivosQ = useMotivosGastos();
   const naturaleza = motivoDeSubMotivo(motivosQ.data ?? [], e.sub_motivo);
-  const pago = `${moneda === 'USD' ? 'Dólares (US$)' : 'Soles (S/)'} · ${(e.condicion_pago || 'Al contado').toUpperCase()}${e.condicion_pago?.startsWith('A cr') && (e.dias_credito || e.dias_pagar) ? ` · ${e.dias_credito || e.dias_pagar} días` : ''}`;
   const esSrv = esServicio(e.tipo_orden);
   const tituloTipo = esSrv ? 'Orden de servicio' : 'Orden de compra';
+  const ot = situacionOt(e);
+  const pagoTexto = contado ? 'Al contado' : `Crédito${diasCredito ? ` ${diasCredito} días` : ''}`;
+
+  // Acciones como iconos de color: con mouse, el nombre sale al pasar; en pantallas táctiles va debajo del icono
+  const acciones: Array<{ tip: string; corto: string; tono: string; icono: ReactNode; onClick: () => void; ocupado?: boolean } | false> = [
+    { tip: 'Descargar PDF', corto: 'PDF', tono: 'rojo', icono: <FilePdf size={17} />, onClick: onPdf, ocupado: generandoPdf },
+    { tip: 'Vista previa', corto: 'Vista', tono: 'azul', icono: <Eye size={17} />, onClick: onVistaPrevia },
+    !!onEditar && { tip: 'Editar orden', corto: 'Editar', tono: 'naranja', icono: <Pencil size={17} />, onClick: () => onEditar?.() },
+    !!onAnular && { tip: 'Anular orden', corto: 'Anular', tono: 'ambar', icono: <Ban size={17} />, onClick: () => onAnular?.() },
+    !!onEliminar && { tip: 'Eliminar orden', corto: 'Eliminar', tono: 'rojo', icono: <Trash2 size={17} />, onClick: () => onEliminar?.() },
+  ];
 
   return (
-    <div className="oc-ficha">
-      {/* Cabecera: identificación, estado y menú */}
-      <header className="oc-hero">
-        <div className="oc-hero__izq">
-          <span className="oc-hero__id">{tituloTipo} N° {codigoLimpio(e.id)}</span>
-          <h2 className="oc-hero__titulo">{e.proveedor_nombre || e.motivo_entrada || 'Sin proveedor'}</h2>
-          <span className={`badge ${TONO_BADGE[etiqueta.tono]}`.trim()}>{etiqueta.texto}</span>
+    <div className="ocd">
+      <header className="ocd-cab">
+        <div className="ocd-cab__izq">
+          <div className="ocd-cab__chips">
+            <span className="ocd-cab__codigo oc-mono">{esSrv ? 'OS' : 'OC'} {codigoLimpio(e.id)}</span>
+            <span className={`badge ${TONO_BADGE[etiqueta.tono]}`.trim()}>{etiqueta.texto}</span>
+            {av.estado === 'PARCIAL' && <span className="badge badge--amber">RECEPCIÓN PARCIAL {pct} %</span>}
+          </div>
+          <h2 className="ocd-cab__titulo">{e.proveedor_nombre || e.motivo_entrada || 'Sin proveedor'}</h2>
+          <span className="ocd-cab__meta">
+            {[e.proveedor_ruc ? `RUC ${e.proveedor_ruc}` : null, tituloTipo, fechaCorta(e.fecha), e.prioridad && e.prioridad !== 'Normal' ? `Prioridad ${e.prioridad.toLowerCase()}` : null].filter(Boolean).join(' · ')}
+          </span>
+        </div>
+        <div className="ocd-cab__total">
+          <span className="ocd-k">Total neto</span>
+          <strong className="t-numeric">{formatMoneda(totalReal, moneda)}</strong>
+          {conIgv && <span className="ocd-cab__igv t-numeric">Gravado {formatMoneda(gravado, moneda)} · IGV {formatMoneda(igv, moneda)}</span>}
+          {moneda === 'USD' && tcOrden > 0 && <span className="ocd-cab__igv t-numeric">≈ {formatMoneda(totalReal * tcOrden, 'PEN')} (T/C {tcOrden})</span>}
         </div>
       </header>
 
-      {/* Acciones principales */}
-      <div className="oc-acciones oc-acciones--sinfondo">
-        {onEditar && <button type="button" className="btn btn--secondary btn--icon oc-acciones__boton" data-tip="Editar orden" aria-label="Editar orden" onClick={onEditar}><Pencil size={17} /></button>}
-        {onAdjuntos && <button type="button" className="btn btn--secondary btn--icon oc-acciones__boton" data-tip="Adjuntos y sustentos" aria-label="Adjuntos y sustentos" onClick={onAdjuntos}><Paperclip size={17} /></button>}
-        {onConfirmarPago && pagable && <button type="button" className="btn btn--secondary btn--icon oc-acciones__boton" data-tip="Confirmar pago" aria-label="Confirmar pago" onClick={onConfirmarPago}><CreditCard size={17} /></button>}
-        <button type="button" className="btn btn--secondary btn--icon oc-acciones__boton" data-tip="Descargar PDF" aria-label="Descargar PDF" disabled={generandoPdf} onClick={onPdf}><FilePdf size={17} /></button>
-        <button type="button" className="btn btn--secondary btn--icon oc-acciones__boton" data-tip="Vista previa" aria-label="Vista previa" onClick={onVistaPrevia}><Eye size={17} /></button>
-        {onAnular && <button type="button" className="btn btn--secondary btn--icon oc-acciones__boton oc-acciones__boton--peligro" data-tip="Anular orden" aria-label="Anular orden" onClick={onAnular}><Ban size={17} /></button>}
-        {onEliminar && <button type="button" className="btn btn--secondary btn--icon oc-acciones__boton oc-acciones__boton--peligro" data-tip="Eliminar" aria-label="Eliminar" onClick={onEliminar}><Trash2 size={17} /></button>}
+      <div className="ocd-acciones">
+        {onAdjuntos && <Button variant="primary" icon={<Paperclip size={16} />} onClick={onAdjuntos}>Adjuntar documento</Button>}
+        {acciones.map(a => a && (
+          <BotonTip key={a.tip} tip={a.ocupado ? 'Generando…' : a.tip} disabled={a.ocupado} onClick={a.onClick}
+            className={`btn btn--secondary btn--icon btn-tip btn-tip--${a.tono} oc-cab-btn`}>
+            {a.icono}<span className="oc-cab-btn__rotulo" aria-hidden="true">{a.corto}</span>
+          </BotonTip>
+        ))}
       </div>
 
-      {/* Estado */}
-      <div className={`oc-banner ${banner.tono}`} role="status">
-        <strong>{banner.titulo}</strong>
-        <span>{banner.texto}</span>
-      </div>
-
-      {/* Línea de vida animada */}
-      <LineaDeVida pasos={pasos} fraccion={fraccionLinea} />
-
-      {/* Avance de recepción */}
-      <div className="oc-progreso">
-        <div className="oc-progreso__cab">
-          <span>{recibido} de {totalCant} unidades recepcionadas ({items.length} {items.length === 1 ? 'renglón' : 'renglones'})</span>
-          <strong>{pct} %</strong>
-        </div>
-        <div className="oc-progreso__barra" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <div className={`oc-progreso__relleno${pct === 100 ? ' oc-progreso__relleno--completo' : ''}`} style={{ width: `${pct}%` }} />
-        </div>
-      </div>
-
-      {/* Datos, agrupados */}
-      <div className="oc-datos">
-        <Grupo titulo="Solicitud">
-          <Dato etiqueta="Solicitante (autoriza)" valor={e.autoriza || e.solicitante || '—'} />
-          <Dato etiqueta="Creada por" valor={e.creador_nombre || e.creado_por || '—'} />
-        </Grupo>
-        <Grupo titulo="Emisión y destino">
-          <Dato etiqueta="Fecha de emisión" valor={fechaCorta(e.fecha)} />
-          <Dato etiqueta={e.placa ? 'Placa' : 'Destino'} valor={e.placa || 'Almacén central'} />
-          {situacionOt(e) && (
-            <Dato etiqueta="Orden de trabajo"
-              valor={situacionOt(e) === 'asignada' ? `Asignada a ${e.ot_id}` : situacionOt(e) === 'vinculada' ? `Vinculada a ${e.ot_id}` : 'Sin OT asociada'}
-              extra={situacionOt(e) === 'asignada' ? 'El costo de este servicio suma en esa OT' : situacionOt(e) === 'vinculada' ? 'Se asignará sola a la OT al aprobarse' : 'No suma al costo de ninguna OT'} />
-          )}
-          <Dato etiqueta="Centro de costos" valor={e.centro_costo || 'CC-100'} />
-          <Dato etiqueta="Prioridad" valor={e.prioridad || 'Normal'} />
-        </Grupo>
-        <Grupo titulo="Proveedor">
-          <Dato etiqueta="Razón social" valor={e.proveedor_nombre || 'Proveedor general'} extra={e.proveedor_ruc ? `RUC ${e.proveedor_ruc}` : undefined} ancho />
-        </Grupo>
-        <Grupo titulo="Documentos y pago">
-          <Dato etiqueta="Condición de pago" valor={pago} />
-          {e.numero_operacion && <Dato etiqueta="Constancia / operación" valor={e.numero_operacion} />}
-          {pagoOk && e.pagado_por && (
-            <Dato etiqueta="Pago confirmado por" valor={`${e.pagado_por}${e.fecha_pago ? ` · ${formatFechaPe(String(e.fecha_pago).split(/[T ]/)[0])}` : ''}`} />
-          )}
-        </Grupo>
-        {(e.nc_aplicadas ?? []).length > 0 && (
-          <Grupo titulo="Trazabilidad del pago (notas de crédito)" ancho>
-            <Dato etiqueta="Costo de la orden (stock y contabilidad)" valor={formatMoneda(totalOrdenDetalle, moneda)} extra={moneda === 'USD' ? `≈ ${formatMoneda(Number(e.total_pen) || 0, 'PEN')}` : undefined} />
-            {(e.nc_aplicadas ?? []).map((n, i) => (
-              <Dato key={i} etiqueta={`Compensado con la nota ${n.codigo}`} valor={`− ${formatMoneda(n.monto, moneda)}`} extra={`Documento del proveedor ${n.serie}-${n.numero}`} />
-            ))}
-            <Dato etiqueta="Se pagó realmente (sale del banco)" valor={formatMoneda(Math.max(0, Math.round((totalOrdenDetalle - (Number(e.nc_aplicado) || 0)) * 100) / 100), moneda)} extra="El egreso en Caja es solo esta diferencia; el costo de los artículos no cambia." ancho />
-          </Grupo>
-        )}
-        {e.detraccion_codigo && (
-          <Grupo titulo="Detracción (SUNAT)" ancho>
-            <Dato etiqueta={`Detracción ${Number(e.detraccion_pct) || 0} %`} valor={formatMoneda(Number(e.detraccion_monto_pen) || 0, 'PEN')}
-              extra={`Tipo ${e.detraccion_codigo}${moneda === 'USD' && Number(e.detraccion_tc) > 0 ? ` · T/C ${Number(e.detraccion_tc)}` : ''}`} />
-            {e.detraccion_constancia && <Dato etiqueta="Constancia del depósito" valor={e.detraccion_constancia} extra={e.detraccion_pagada_en ? `Pagada el ${formatFechaPe(String(e.detraccion_pagada_en).split(/[T ]/)[0])}` : undefined} />}
-          </Grupo>
-        )}
-        <Grupo titulo="Motivo" ancho>
-          <Dato etiqueta="Motivo de compra / ingreso" valor={e.motivo_entrada || '—'} />
-          <Dato etiqueta="Motivo (naturaleza del gasto)" valor={naturaleza || '—'} />
-          <Dato etiqueta="Sub motivo (detalle)" valor={e.sub_motivo || '—'} />
-        </Grupo>
-      </div>
-
-      {/* Documentos */}
-      <div>
-        <p className="oc-seccion">Documentos</p>
-        <div className="oc-docs">
-          {docs.map(d => d.url
-            ? <a key={d.etiqueta} className="oc-doc oc-doc--ok" href={d.url} target="_blank" rel="noreferrer">{d.etiqueta}</a>
-            : <span key={d.etiqueta} className="oc-doc oc-doc--falta">Sin {d.etiqueta.toLowerCase()}</span>)}
-        </div>
-      </div>
-
-      {e.observaciones && (
-        <div className="oc-bloque">
-          <p className="oc-seccion">Observaciones</p>
-          <p className="oc-texto">{e.observaciones}</p>
+      {aviso && (
+        <div className={`oc-banner ${aviso.tono}`} role="status">
+          <strong>{aviso.titulo}</strong>
+          <span>{aviso.texto}</span>
         </div>
       )}
 
-      {/* Artículos: lista que se lee bien en el teléfono */}
-      <div>
-        <p className="oc-seccion">Artículos ({items.length})</p>
-        {items.length === 0 ? (
-          <p className="t-footnote c-secondary">No hay artículos en esta orden.</p>
-        ) : (
-          <ul className="oc-items">
-            {items.map((it, i) => {
-              const importe = Number(it.importe) || (Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0);
-              return (
-                <li key={it.id ?? i} className="oc-item">
-                  <span className="oc-item__n">{i + 1}</span>
-                  <div className="oc-item__cuerpo">
-                    <span className="oc-item__nombre">{descripcionArticulo(it.descripcion, it.inventario_id) || it.inventario_id || '—'}</span>
-                    <span className="oc-item__meta">
-                      <span className="oc-mono">{it.inventario_id || '—'}</span>
-                      {' · '}{it.item_unidad || unidadDe(it.inventario_id) || 'UND'}
-                      {' · '}{Number(it.cantidad).toLocaleString('es-PE', { maximumFractionDigits: 3 })} × {formatMoneda(it.costo_unitario, moneda)}
-                    </span>
-                  </div>
-                  <strong className="oc-item__importe">{formatMoneda(importe, moneda)}</strong>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+      <div className="ocd-cuerpo">
+        <div className="ocd-principal">
+          <section className="ocd-tarjeta ocd-datos">
+            <div><span className="ocd-k">Pago</span><strong>{pagoTexto}</strong><small>{moneda === 'USD' ? 'Dólares' : 'Soles'}{conIgv ? ' · con IGV' : ''}</small></div>
+            {/* Solo si la orden va a un vehículo o a una OT; si no, no se muestra nada */}
+            {(e.placa || e.ot_id) && (
+              <div><span className="ocd-k">Vehículo</span><strong>{e.placa || 'Sin placa'}</strong>
+                {e.ot_id && <small>{ot === 'vinculada' ? `OT ${e.ot_id} · por asignar` : `OT ${e.ot_id}`}</small>}</div>
+            )}
+            <div><span className="ocd-k">Autoriza</span><strong>{e.autoriza || e.solicitante || '—'}</strong><small>Creó {e.creador_nombre || e.creado_por || '—'}</small></div>
+            <div><span className="ocd-k">Motivo</span><strong>{naturaleza || e.motivo_entrada || '—'}</strong><small>{e.sub_motivo || (naturaleza ? e.motivo_entrada : '') || '—'}</small></div>
+            {e.cuenta_bancaria_proveedor && <div className="ocd-dato--ancho"><span className="ocd-k">Cuenta del proveedor</span><strong className="ocd-cuenta">{e.cuenta_bancaria_proveedor}</strong></div>}
+          </section>
 
-      {/* Total */}
-      <div className="oc-total">
-        <span className="oc-total__son">SON: {numeroALetras(totalReal)} {moneda === 'USD' ? 'DÓLARES AMERICANOS' : 'SOLES'}</span>
-        {conIgv && (
-          <span className="oc-total__desglose">Gravado {formatMoneda(gravado, moneda)} · IGV 18 % {formatMoneda(igv, moneda)}</span>
-        )}
-        <div className="oc-total__fila">
-          <span>Total neto</span>
-          <strong className="oc-total__monto">{formatMoneda(totalReal, moneda)}</strong>
+          <section className="ocd-tarjeta">
+            <div className="ocd-tarjeta__cab">
+              <h3>{esSrv ? 'Servicios y artículos' : 'Artículos y recepción'}</h3>
+              {av.estado !== 'SIN_ITEMS'
+                ? <span>Llegaron <strong className="t-numeric">{f(av.recibido)} de {f(av.pedido)}</strong> {av.pedido === 1 ? 'unidad' : 'unidades'}{entregas.length ? ` · última recepción ${fechaCorta(entregas[entregas.length - 1].fecha)}` : ''}</span>
+                : <span>Solo servicios: no pasan por recepción</span>}
+            </div>
+            {items.length === 0 ? <p className="t-footnote c-secondary">No hay artículos en esta orden.</p>
+              : <ArticulosRecepcion orden={{ ...e, items }} recibidos={recibidos ?? null} q="" />}
+            <p className="ocd-son">SON: {numeroALetras(totalReal)} {moneda === 'USD' ? 'DÓLARES AMERICANOS' : 'SOLES'}</p>
+          </section>
+
+          {e.observaciones && !observado && (
+            <section className="ocd-tarjeta">
+              <div className="ocd-tarjeta__cab"><h3>Observaciones</h3></div>
+              <p className="oc-texto">{e.observaciones}</p>
+            </section>
+          )}
+
+          {(e.nc_aplicadas ?? []).length > 0 && (
+            <Grupo titulo="Trazabilidad del pago (notas de crédito)" ancho>
+              <Dato etiqueta="Costo de la orden (stock y contabilidad)" valor={formatMoneda(totalOrdenDetalle, moneda)} extra={moneda === 'USD' ? `≈ ${formatMoneda(Number(e.total_pen) || 0, 'PEN')}` : undefined} />
+              {(e.nc_aplicadas ?? []).map((n, i) => (
+                <Dato key={i} etiqueta={`Compensado con la nota ${n.codigo}`} valor={`− ${formatMoneda(n.monto, moneda)}`} extra={`Documento del proveedor ${n.serie}-${n.numero}`} />
+              ))}
+              <Dato etiqueta="Se pagó realmente (sale del banco)" valor={formatMoneda(Math.max(0, Math.round((totalOrdenDetalle - (Number(e.nc_aplicado) || 0)) * 100) / 100), moneda)} extra="El egreso en Caja es solo esta diferencia; el costo de los artículos no cambia." ancho />
+            </Grupo>
+          )}
+          {e.detraccion_codigo && (
+            <Grupo titulo="Detracción (SUNAT)" ancho>
+              <Dato etiqueta={`Detracción ${Number(e.detraccion_pct) || 0} %`} valor={formatMoneda(Number(e.detraccion_monto_pen) || 0, 'PEN')}
+                extra={`Tipo ${e.detraccion_codigo}${moneda === 'USD' && Number(e.detraccion_tc) > 0 ? ` · T/C ${Number(e.detraccion_tc)}` : ''}`} />
+              {e.detraccion_constancia && <Dato etiqueta="Constancia del depósito" valor={e.detraccion_constancia} extra={e.detraccion_pagada_en ? `Pagada el ${formatFechaPe(String(e.detraccion_pagada_en).split(/[T ]/)[0])}` : undefined} />}
+            </Grupo>
+          )}
         </div>
-        {moneda === 'USD' && tc > 0 && (
-          <span className="oc-total__equivale">Equivale a {formatMoneda(totalReal * tc, 'PEN')} (T/C {tc})</span>
-        )}
+
+        <aside className="ocd-lado">
+          <section className="ocd-tarjeta">
+            <div className="ocd-tarjeta__cab"><h3>Recorrido</h3></div>
+            <ol className="ocd-recorrido">
+              {recorrido.map((p, i) => (
+                <li key={i} className={`ocd-paso ocd-paso--${p.estado}`}>
+                  <span className="ocd-paso__nodo" aria-hidden>
+                    {p.estado === 'hecho' ? <Check size={14} strokeWidth={3} /> : p.estado === 'rojo' ? <X size={14} strokeWidth={3} /> : p.estado === 'alerta' ? <CircleAlert size={14} /> : p.estado === 'actual' ? (i === 1 ? <Shield size={13} /> : <Package size={13} />) : null}
+                  </span>
+                  <span className="ocd-paso__texto"><strong>{p.titulo}</strong><span>{p.texto}</span></span>
+                </li>
+              ))}
+            </ol>
+            <p className="ocd-nota">Aprobar, recibir y pagar se hacen en sus módulos; aquí solo se sigue la orden.</p>
+          </section>
+
+          <section className="ocd-tarjeta">
+            <div className="ocd-tarjeta__cab"><h3>Documentos</h3><span className="t-numeric">{listos} de {docs.length}</span></div>
+            <div className="ocd-docs">
+              {docs.map(x => x.url ? (
+                <a key={x.nombre} className="ocd-doc ocd-doc--ok" href={x.url} target="_blank" rel="noreferrer">
+                  <span className="ocd-doc__icono"><FileText size={17} /></span>
+                  <span className="ocd-doc__texto"><strong>{x.nombre}</strong><small>Toca para verla</small></span>
+                  <Check size={16} strokeWidth={3} className="ocd-doc__ok" />
+                </a>
+              ) : onAdjuntos && x.subible ? (
+                <button key={x.nombre} type="button" className="ocd-doc ocd-doc--falta" onClick={onAdjuntos}>
+                  <span className="ocd-doc__icono"><Plus size={17} /></span>
+                  <span className="ocd-doc__texto"><strong>{x.nombre}</strong><small>{x.nota} · toca para subir</small></span>
+                </button>
+              ) : (
+                <span key={x.nombre} className="ocd-doc ocd-doc--falta">
+                  <span className="ocd-doc__icono"><Plus size={17} /></span>
+                  <span className="ocd-doc__texto"><strong>{x.nombre}</strong><small>{x.nota}</small></span>
+                </span>
+              ))}
+            </div>
+          </section>
+        </aside>
       </div>
     </div>
   );

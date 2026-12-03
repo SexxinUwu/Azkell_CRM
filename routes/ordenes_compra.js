@@ -9,6 +9,19 @@ const { asignarServicioAOT } = require('../services/ot_servicios');
 const eventosNotif = require('../services/notificaciones_eventos');
 const { sendApprovalWhatsapp, sendDecisionConfirmationWhatsapp, sendTreasuryNotificationWhatsapp } = require('../services/whatsappService');
 
+// Estado de la orden en Almacén (entradas_inv), que es el que manda. null si no se pudo leer.
+async function estadoEntrada(tdb, codigo) {
+    try {
+        const [r] = await tdb.query('SELECT estado FROM entradas_inv WHERE id = ? LIMIT 1', [codigo]);
+        return r && r[0] ? String(r[0].estado || '') : null;
+    } catch (e) { return null; }
+}
+// Pendiente de decisión de Gerencia: registrada, pendiente u observada (o sin estado)
+function esPendienteDecision(estado) {
+    const s = String(estado || '').trim().toLowerCase();
+    return s === '' || s.includes('registrad') || s.includes('pendiente') || s.includes('observad');
+}
+
 module.exports = function (db, broadcast, logAudit) {
     const router = express.Router();
 
@@ -221,6 +234,9 @@ module.exports = function (db, broadcast, logAudit) {
 
             const record = rows[0];
             const isExpired = new Date() > new Date(record.expira_en);
+            // Decidida en el sistema: el enlace se muestra como usado (sin botones)
+            const estadoSistema = await estadoEntrada(tdb, record.codigo);
+            const decididaEnSistema = !!estadoSistema && !esPendienteDecision(estadoSistema);
 
             // 1. Obtener Logo y Nombre de la Empresa del Tenant
             let empresaNombre = 'MARSISA. FLEET';
@@ -308,7 +324,7 @@ module.exports = function (db, broadcast, logAudit) {
                 empresa_logo: empresaLogo,
                 sustento_cotizacion_url: presignedSustentoUrl,
                 is_expired: isExpired,
-                is_used: record.token_estado !== 'PENDIENTE',
+                is_used: record.token_estado !== 'PENDIENTE' || decididaEnSistema,
                 items,
                 ...datosEntrada
             });
@@ -351,6 +367,13 @@ module.exports = function (db, broadcast, logAudit) {
 
             if (new Date() > new Date(tok.expira_en)) {
                 return res.status(410).json({ error: 'Este enlace de aprobación ha expirado (vigencia de 24 horas).' });
+            }
+
+            // Si la orden ya se decidió en el sistema (aprobada, rechazada, anulada...), el enlace ya no sirve:
+            // nunca una decisión del enlace pisa otra ya tomada
+            const estadoActual = await estadoEntrada(tdb, tok.codigo);
+            if (estadoActual && !esPendienteDecision(estadoActual)) {
+                return res.status(409).json({ error: `Esta orden ya fue decidida en el sistema (${estadoActual}). El enlace quedó sin efecto.` });
             }
 
             const newOcStatus = action === 'APPROVE' ? 'APROBADA' : 'RECHAZADA';

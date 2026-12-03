@@ -1,8 +1,10 @@
 import { mantenerUrl } from '../../core/lib/blobUrl';
+import { BotonTip } from '../../core/ui/BotonTip';
+import { duracion } from './ControlSalidasSheet';
 import '../../core/ui/acciones-iconos.css';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, ClipboardList, Coins, Eye, PackageCheck, PackageMinus, Plus, RefreshCw, ScanLine, Timer, SearchX, Trash2 } from 'lucide-react';
+import { Eye, PackageMinus, Pencil, Plus, RefreshCw, ScanLine, Timer, SearchX, Trash2 } from 'lucide-react';
 import { FileSpreadsheet, FilePdf } from '../../core/ui/IconosArchivo';
 import { Button, PageLoader } from '../../core/ui/Button';
 import { Badge, EmptyState, Notice, Page, PageHeader } from '../../core/ui/Display';
@@ -10,10 +12,9 @@ import { TextInput } from '../../core/ui/Field';
 import { Combobox } from '../../core/ui/Combobox';
 import { BarraFiltros, GrupoFiltro, HojaFiltros } from '../../core/ui/FiltrosListado';
 import { LicensePlate } from '../../core/ui/LicensePlate';
-import { KpiTarjeta } from '../../core/ui/KpiTarjeta';
 import { Celda, TablaRedimensionable, type ColumnaTabla } from '../../core/ui/TablaRedimensionable';
 import { ConfirmSheet } from '../../core/ui/Sheet';
-import { MenuOtros, type OpcionOtros } from '../../core/ui/MenuOtros';
+import { AccionesOrden, type AccionOrden } from './AccionesOrden';
 import { SegmentedControl } from '../../core/ui/SegmentedControl';
 import { useToast } from '../../core/ui/Toast';
 import { MOBILE_QUERY, useMediaQuery } from '../../core/lib/useMediaQuery';
@@ -30,10 +31,11 @@ import {
 } from './api';
 import { SalidaFormulario } from './SalidaFormulario';
 import { PickingSheet } from './PickingSheet';
+import { SalidaInicio } from './SalidaInicio';
 import { ControlSalidasSheet } from './ControlSalidasSheet';
 import { SinStockDialogo, sinStockDe, type ArticuloSinStock } from './SinStockDialogo';
-import { nombreSolicitante, SalidaDetalle } from './SalidaDetalle';
-import { AnularDialogo, DespacharDialogo } from './SalidaDialogos';
+import { nombreSolicitante, SalidaDetalle, type SeleccionDespacho } from './SalidaDetalle';
+import { AnularDialogo } from './SalidaDialogos';
 import { pdfSalida } from './salidaPdf';
 import './salidas.css';
 import './entradas.css';
@@ -110,9 +112,8 @@ export function SalidasPage() {
 
   const [detalleId, setDetalleId] = useState<number | null>(null);
   const [detalleAbierto, setDetalleAbierto] = useState(false);
-  const [formulario, setFormulario] = useState<{ salida: SalidaInv | null } | null>(null);
-  const [despacho, setDespacho] = useState<{ id: number; itemIds: number[]; mensaje: ReactNode; lotes?: Record<string, Array<{ numero: number; cantidad: number }>>; cantidades?: Record<string, number>; llantas?: Record<string, string[]> } | null>(null);
-  const [despachando, setDespachando] = useState(false);
+  const [formulario, setFormulario] = useState<{ salida: SalidaInv | null; preset?: { ticket_ot: string; placa: string; tipo_destino: string } } | null>(null);
+  const [inicio, setInicio] = useState(false);
   const [picking, setPicking] = useState(false);
   const [tiempos, setTiempos] = useState(false);
   const [pickingSalida, setPickingSalida] = useState<SalidaInv | null>(null);
@@ -144,11 +145,20 @@ export function SalidasPage() {
   }, [salidas, busqueda, desde, hasta]);
 
   const conteoRango = useMemo(() => {
-    const c = { todas: delRango.length, pend: 0, desp: 0, anulado: 0 };
+    const c = { todas: delRango.length, pend: 0, desp: 0, anulado: 0, esperaMax: 0, montoDesp: 0, montoAnul: 0, ots: 0 };
+    const ots = new Set<string>();
+    const ahora = Date.now();
     for (const s of delRango) {
       const e = estadoSalida(s);
-      if (e === 'Pendiente') c.pend++; else if (e === 'Despachado') c.desp++; else c.anulado++;
+      if (e === 'Pendiente') {
+        c.pend++;
+        const t = Date.parse(s.created_at);
+        if (Number.isFinite(t)) c.esperaMax = Math.max(c.esperaMax, Math.round((ahora - t) / 60000));
+      } else if (e === 'Despachado') { c.desp++; c.montoDesp += Number(s.total_pen) || 0; }
+      else { c.anulado++; c.montoAnul += Number(s.total_pen) || 0; }
+      if (e !== 'Anulado' && String(s.ticket_ot ?? '').trim()) ots.add(String(s.ticket_ot).trim());
     }
+    c.ots = ots.size;
     return c;
   }, [delRango]);
 
@@ -205,33 +215,34 @@ export function SalidasPage() {
   }
 
   /** Opciones del menú de acciones de una fila */
-  function menuDe(s: SalidaInv): Array<OpcionOtros | false | null | undefined> {
+  function menuDe(s: SalidaInv): Array<AccionOrden | false | null | undefined> {
+    const pend = estadoSalida(s) === 'Pendiente';
     return [
-      { label: 'Ver detalle', icon: <Eye size={17} />, onSelect: () => abrirDetalle(s) },
-      { label: 'Imprimir PDF', icon: <FilePdf size={17} />, onSelect: () => { void pdf(s, false); } },
-      estadoSalida(s) === 'Pendiente' && puedeEliminar && { label: 'Anular', icon: <Trash2 size={17} />, destructiva: true, separado: true, onSelect: () => setAnulandoId(s.id) },
+      pend && puedeEditar && { label: 'Recoger', icon: <ScanLine size={16} />, tono: 'naranja', onSelect: () => recoger(s) },
+      { label: 'Ver detalle', icon: <Eye size={16} />, tono: 'azul', onSelect: () => abrirDetalle(s) },
+      { label: 'Imprimir PDF', icon: <FilePdf size={16} />, tono: 'rojo', onSelect: () => { void pdf(s, false); } },
+      pend && puedeEditar && { label: 'Editar salida', icon: <Pencil size={16} />, tono: 'violeta', onSelect: () => setFormulario({ salida: s }) },
+      pend && puedeEliminar && { label: 'Anular salida', icon: <Trash2 size={16} />, tono: 'rojo', destructiva: true, onSelect: () => setAnulandoId(s.id) },
     ];
   }
 
   // ─── Acciones ──────────────────────────────────────────────────────────────
 
-  async function confirmarDespacho() {
-    if (!despacho) return;
-    setDespachando(true);
+  /** Despacho desde el detalle (el detalle muestra el ticket y espera la respuesta) */
+  async function despachar(sel: SeleccionDespacho): Promise<boolean> {
     try {
-      const r = await despacharSalida(despacho.id, despacho.itemIds, usuario, despacho.lotes, despacho.cantidades, despacho.llantas);
+      const r = await despacharSalida(sel.id, sel.itemIds, usuario, sel.lotes, sel.cantidades, sel.llantas, sel.verificacion);
       toast(r.parcial && r.nuevo_pendiente_id
-        ? `Salida ${despacho.id} despachada. Los ítems pendientes quedaron en la salida ${r.nuevo_pendiente_id}.`
-        : `Salida ${despacho.id} despachada con éxito — stock descontado.`);
+        ? `Salida ${sel.id} despachada. Los ítems pendientes quedaron en la salida ${r.nuevo_pendiente_id}.`
+        : `Salida ${sel.id} despachada con éxito — stock descontado.`);
       haptic('success');
-      setDespacho(null);
-      await refrescar();
+      void refrescar();
+      return true;
     } catch (err) {
       // Sin existencias: aviso con los artículos y las compras que faltan recepcionar
       const faltantes = err instanceof ApiError ? sinStockDe(err.data) : null;
-      if (faltantes) { haptic('warning'); setDespacho(null); setSinStock(faltantes); } else toast(errorMessage(err), 'error');
-    } finally {
-      setDespachando(false);
+      if (faltantes) { haptic('warning'); setDetalleAbierto(false); setSinStock(faltantes); } else toast(errorMessage(err), 'error');
+      return false;
     }
   }
 
@@ -308,6 +319,18 @@ export function SalidasPage() {
       .catch(err => toast(errorMessage(err), 'error'));
   }
 
+  const hayPendientes = puedeEditar && salidas.some(s => estadoSalida(s) === 'Pendiente');
+  /** Recoger un pedido: abre su lista de recogida (picking) */
+  function recoger(s: SalidaInv) { haptic('selection'); setPickingSalida(s); setPicking(true); }
+  const esperaDe = (s: SalidaInv) => { const t = Date.parse(s.created_at); return Number.isFinite(t) ? duracion(Math.max(0, Math.round((Date.now() - t) / 60000))) : ''; };
+  // Acciones de la cabecera: iconos con color; en teléfono y tablet, con su nombre debajo (igual que en compras)
+  const accionesCab: Array<{ tip: string; corto: string; tono: string; icono: ReactNode; onClick: () => void } | false> = [
+    { tip: 'Exportar a Excel', corto: 'Excel', tono: 'verde', icono: <FileSpreadsheet size={17} />, onClick: exportar },
+    { tip: 'Tiempos de despacho', corto: 'Tiempos', tono: 'violeta', icono: <Timer size={17} />, onClick: () => setTiempos(true) },
+    { tip: 'Actualizar la lista', corto: 'Actualizar', tono: 'celeste', icono: <RefreshCw size={17} />, onClick: () => { void refetch(); } },
+    hayPendientes && { tip: 'Recoger pedidos pendientes', corto: 'Recoger', tono: 'naranja', icono: <ScanLine size={17} />, onClick: () => setPicking(true) },
+  ];
+
   const subtitulo = isLoading ? 'Cargando…' : `${salidas.length} salidas registradas${conteoRango.pend ? ` · ${conteoRango.pend} pendientes` : ''}`;
 
   return (
@@ -318,22 +341,21 @@ export function SalidasPage() {
         subtitle={subtitulo}
         actions={
           <>
-            <div className="oc-acciones oc-acciones--sinfondo">
-              <button type="button" className="btn btn--secondary btn--icon oc-acciones__boton oc-acciones__boton--verde" data-tip="Exportar a Excel" aria-label="Exportar a Excel" onClick={exportar}>
-                <FileSpreadsheet size={17} />
-              </button>
-              <button type="button" className="btn btn--secondary btn--icon oc-acciones__boton oc-acciones__boton--violeta" data-tip="Tiempos de despacho" aria-label="Tiempos de despacho" onClick={() => setTiempos(true)}>
-                <Timer size={17} />
-              </button>
-              <button type="button" className="btn btn--secondary btn--icon oc-acciones__boton oc-acciones__boton--celeste" data-tip="Actualizar" aria-label="Actualizar" onClick={() => { void refetch(); }}>
-                <RefreshCw size={17} />
-              </button>
+            <div className="oc-cab-acciones">
+              {accionesCab.map(a => a && (
+                <BotonTip key={a.tip} tip={a.tip} className={`btn btn--secondary btn--icon btn-tip btn-tip--${a.tono} oc-cab-btn`} onClick={a.onClick}>
+                  {a.icono}<span className="oc-cab-btn__rotulo" aria-hidden="true">{a.corto}</span>
+                </BotonTip>
+              ))}
+              {/* En teléfono y tablet, "Nueva salida" va como un botón más de la fila */}
+              {puedeCrear && (
+                <BotonTip tip="Nueva salida" className="btn btn--primary btn--icon oc-cab-btn oc-cab-btn--nueva" onClick={() => setInicio(true)}>
+                  <Plus size={17} /><span className="oc-cab-btn__rotulo" aria-hidden="true">Nueva</span>
+                </BotonTip>
+              )}
             </div>
-            {puedeEditar && salidas.some(s => estadoSalida(s) === 'Pendiente') && (
-              <Button variant="secondary" icon={<ScanLine size={16} />} onClick={() => setPicking(true)}>Picking</Button>
-            )}
             {puedeCrear && (
-              <Button variant="primary" icon={<Plus size={16} />} onClick={() => setFormulario({ salida: null })}>
+              <Button variant="primary" icon={<Plus size={16} />} className="oc-cab-nueva" onClick={() => setInicio(true)}>
                 Nueva salida
               </Button>
             )}
@@ -349,13 +371,29 @@ export function SalidasPage() {
         </EmptyState>
       ) : (
         <div className="sal-cuerpo">
-          {/* Totales del filtro */}
-          <div className="inv-kpis" style={{ marginBottom: 'var(--s-4)' }}>
-            <KpiTarjeta etiqueta="Salidas" valor={String(kpis.total)} sub="Del filtro seleccionado" icono={<ClipboardList size={18} />} />
-            <KpiTarjeta etiqueta="Monto total (S/)" valor={formatSoles(kpis.monto)} sub="Sin contar anuladas" icono={<Coins size={18} />} tono="valor" />
-            <KpiTarjeta etiqueta="Pendientes" valor={String(conteoRango.pend)} sub="Por despachar" icono={<CircleCheck size={18} />} tono="warning"
-              onClick={() => cambiarEstado(estadoFiltro === 'pend' ? 'todas' : 'pend')} activo={estadoFiltro === 'pend'} />
-            <KpiTarjeta etiqueta="OTs atendidas" valor={String(kpis.ots)} sub="En el filtro" icono={<PackageCheck size={18} />} />
+          {/* Casillas de seguimiento (como en compras): cuentan y, al tocarlas, filtran la lista */}
+          <div className="oc-seguimiento sal-seguimiento" role="group" aria-label="Seguimiento de las salidas">
+            {([
+              { id: 'pend', titulo: 'Por despachar', numero: conteoRango.pend, sub: conteoRango.pend ? `la más antigua espera ${duracion(Math.max(0, conteoRango.esperaMax))}` : 'ninguna pendiente', tono: 'ambar' },
+              { id: 'desp', titulo: 'Despachadas', numero: conteoRango.desp, sub: `${formatSoles(conteoRango.montoDesp)} entregado`, tono: 'verde', pct: conteoRango.desp + conteoRango.pend > 0 ? Math.round(conteoRango.desp * 100 / (conteoRango.desp + conteoRango.pend)) : 0 },
+              { id: 'anulado', titulo: 'Anuladas', numero: conteoRango.anulado, sub: conteoRango.anulado ? 'no descuentan stock' : 'ninguna anulada', tono: 'rojo' },
+            ] as Array<{ id: Pestana; titulo: string; numero: number; sub: string; tono: string; pct?: number }>).map(c => {
+              const activa = estadoFiltro === c.id;
+              return (
+                <button key={c.id} type="button" className={`oc-seg oc-seg--${c.tono}${activa ? ' oc-seg--activa' : ''}`} aria-pressed={activa}
+                  onClick={() => { haptic('selection'); cambiarEstado(activa ? 'todas' : c.id); }}>
+                  <span className="oc-seg__titulo">{c.titulo}</span>
+                  <span className="oc-seg__numero t-numeric">{c.numero}</span>
+                  {c.pct !== undefined && c.numero > 0 && <span className="oc-seg__barra"><span style={{ width: `${c.pct}%` }} /></span>}
+                  <span className="oc-seg__sub">{c.sub}</span>
+                </button>
+              );
+            })}
+            <div className="oc-seg oc-seg--azul sal-seg--info">
+              <span className="oc-seg__titulo">OT atendidas</span>
+              <span className="oc-seg__numero t-numeric">{conteoRango.ots}</span>
+              <span className="oc-seg__sub">en el rango elegido</span>
+            </div>
           </div>
 
           {/* Una sola fila: buscador corto + vista + botón Filtros (todo lo demás va en la hoja) */}
@@ -363,7 +401,6 @@ export function SalidasPage() {
             <BarraFiltros busqueda={busqueda} onBusqueda={v => { setBusqueda(v); setPagina(1); }} placeholder="Folio, placa, OT, responsable o artículo" activos={filtrosActivos} onAbrirFiltros={() => setPanelFiltros(true)}>
               <SegmentedControl<Vista> label="Ver por" value={vista} onChange={v => { setVista(v); setPagina(1); }}
                 options={[{ value: 'salidas', label: 'Por salida' }, { value: 'articulos', label: 'Por artículo' }]} />
-              <span className="badge sal-registros">{filtradas.length} {filtradas.length === 1 ? 'registro' : 'registros'}</span>
             </BarraFiltros>
           </div>
           <HojaFiltros open={panelFiltros} onClose={() => setPanelFiltros(false)} activos={filtrosActivos} onLimpiar={limpiarFiltros} resultado={filtradas.length} unidad="salida">
@@ -391,34 +428,38 @@ export function SalidasPage() {
           ) : movil ? (
             <div className="sal-tarjetas">
               {visiblesPagina.map(s => {
-                const items = itemsVisibles(s);
+                const todos = s.items ?? [];
                 const estado = estadoSalida(s);
-                const cant = (s.items ?? []).reduce((a, i) => a + (Number(i.cantidad) || 0), 0);
+                const cant = todos.reduce((a, i) => a + (Number(i.cantidad) || 0), 0);
+                const primera = todos[0] ? descripcionLimpia(todos[0].descripcion, todos[0].inventario_id) : 'Sin artículos';
+                const pendiente = estado === 'Pendiente';
                 return (
-                  <article key={s.id} className="sal-tarjeta">
-                    <button type="button" className="sal-tarjeta__cuerpo pressable" onClick={() => abrirDetalle(s)}>
-                      <div className="sal-tarjeta__cabeza">
-                        <span className="sal-tarjeta__folio">{s.id}</span>
-                        <span className="sal-tarjeta__fecha">{fechaCorta(s)}</span>
-                        <EstadoBadge estado={estado} />
+                  <article key={s.id} className={`sal-t2 sal-t2--${estado.toLowerCase()}`}>
+                    <button type="button" className="sal-t2__cuerpo" onClick={() => abrirDetalle(s)}>
+                      <div className="sal-t2__cab">
+                        <span className="sal-t2__folio">{s.id}</span>
+                        <span className="sal-t2__fecha">{fechaCorta(s)}</span>
+                        {pendiente ? <span className="sal-t2__espera">Espera {esperaDe(s)}</span> : <EstadoBadge estado={estado} />}
                       </div>
-                      <div className="sal-tarjeta__chips">
+                      <div className="sal-t2__chips">
                         {s.placa && <LicensePlate plate={s.placa} size="sm" />}
-                        {s.ticket_ot && <span className="badge badge--accent">{s.ticket_ot}</span>}
-                        <TipoOrdenBadge tipo={s.tipo_orden} />
+                        {s.ticket_ot && <span className="sal-t2__ot">{s.ticket_ot}</span>}
+                        {s.tipo_orden === TIPO_ORDEN_AJUSTE && <Badge tone="amber">Ajuste</Badge>}
                       </div>
-                      <span className="sal-tarjeta__responsable">{s.responsable || 'Sin responsable'}</span>
-                      <span className="sal-tarjeta__sub">Solicitante: {nombreSolicitante(s.creado_por)}</span>
-                      {s.observaciones && <span className="sal-tarjeta__obs">{s.observaciones}</span>}
-                      <div className="sal-tarjeta__pie">
-                        <span className="sal-tarjeta__resumen">{items.length} {items.length === 1 ? 'artículo' : 'artículos'} · {cantidad(cant)} u.</span>
-                        <span className="sal-tarjeta__monto">{formatSoles(s.total_pen ?? 0)}</span>
+                      <strong className="sal-t2__resp">{s.responsable || 'Sin responsable'}</strong>
+                      <span className="sal-t2__art">{primera}{todos.length > 1 ? ` · +${todos.length - 1} más` : ''}</span>
+                      <div className="sal-t2__pie">
+                        <span>{todos.length} {todos.length === 1 ? 'artículo' : 'artículos'} · {cantidad(cant)} u.</span>
+                        <strong>{formatSoles(s.total_pen ?? 0)}</strong>
                       </div>
                     </button>
-                    <div className="sal-tarjeta__acciones">
-                      <Button size="sm" variant="secondary" icon={<FilePdf size={14} />} onClick={() => pdf(s, false)}>PDF</Button>
-                      {estado === 'Pendiente' && puedeEliminar && (
-                        <Button size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => { setAnulandoId(s.id); }}>Anular</Button>
+                    <div className="sal-t2__acciones">
+                      {pendiente && puedeEditar && (
+                        <button type="button" className="sal-t2__recoger" onClick={() => recoger(s)}><ScanLine size={17} /> Recoger</button>
+                      )}
+                      <BotonTip tip="Descargar PDF" className="btn btn--secondary btn--icon btn-tip btn-tip--rojo" onClick={() => { void pdf(s, false); }}><FilePdf size={16} /></BotonTip>
+                      {pendiente && puedeEliminar && (
+                        <BotonTip tip="Anular" className="btn btn--secondary btn--icon btn-tip btn-tip--rojo" onClick={() => setAnulandoId(s.id)}><Trash2 size={16} /></BotonTip>
                       )}
                     </div>
                   </article>
@@ -433,11 +474,20 @@ export function SalidasPage() {
                 const todos = s.items ?? [];
                 const cantTotal = todos.reduce((a, i) => a + (Number(i.cantidad) || 0), 0);
                 const cabecera = [
-                  <Celda key="acc" alinear="center"><MenuOtros soloIcono label="Acciones" opciones={menuDe(s)} /></Celda>,
+                  <Celda key="acc" alinear="center">
+                    <span className="sal-acc">
+                      {estado === 'Pendiente' && puedeEditar && (
+                        <BotonTip tip="Recoger" className="btn btn--secondary btn--icon btn-tip btn-tip--naranja sal-acc__recoger" onClick={() => recoger(s)}><ScanLine size={15} /></BotonTip>
+                      )}
+                      <AccionesOrden acciones={menuDe(s)} resumen={<ResumenSalida salida={s} espera={estado === 'Pendiente' ? esperaDe(s) : ''} />} />
+                    </span>
+                  </Celda>,
                   <Celda key="fecha">{fechaCorta(s)}</Celda>,
                   <Celda key="tipo"><TipoOrdenBadge tipo={s.tipo_orden} /></Celda>,
                   <Celda key="folio"><button type="button" className="oc-codigo" onClick={() => abrirDetalle(s)} title="Ver detalle">{s.id}</button></Celda>,
-                  <Celda key="estado" alinear="center"><EstadoBadge estado={estado} /></Celda>,
+                  <Celda key="estado" alinear="center">
+                    <span className="sal-estado"><EstadoBadge estado={estado} />{estado === 'Pendiente' && <small>{esperaDe(s)}</small>}</span>
+                  </Celda>,
                   <Celda key="ot" mono>{s.ticket_ot || '—'}</Celda>,
                   <Celda key="placa">{s.placa ? <LicensePlate plate={s.placa} size="sm" /> : '—'}</Celda>,
                   <Celda key="resp"><span className="sal-resp">{s.responsable || '—'}</span></Celda>,
@@ -486,13 +536,19 @@ export function SalidasPage() {
             </TablaRedimensionable>
           )}
 
-          {filtradas.length > POR_PAGINA && (
-            <nav className="sal-paginacion" aria-label="Páginas" style={{ marginTop: 'var(--s-3)' }}>
-              <Button size="sm" variant="secondary" disabled={pag <= 1} onClick={() => setPagina(pag - 1)}>‹ Anterior</Button>
-              <span className="sal-paginacion__pos">Pág. <b>{pag}</b> / {totalPaginas}</span>
-              <Button size="sm" variant="secondary" disabled={pag >= totalPaginas} onClick={() => setPagina(pag + 1)}>Siguiente ›</Button>
-            </nav>
-          )}
+          {/* Resumen de lo filtrado y paginación (como en compras) */}
+          <div className="oc-pie-lista">
+            <span className="oc-pie-lista__resumen">
+              <strong className="t-numeric">{kpis.total}</strong> {kpis.total === 1 ? 'salida' : 'salidas'} · <strong className="t-numeric">{formatSoles(kpis.monto)}</strong> sin anuladas · <span className="t-numeric">{kpis.ots}</span> OT
+            </span>
+            {totalPaginas > 1 && (
+              <nav className="oc-paginacion" aria-label="Paginación">
+                <Button size="sm" variant="secondary" disabled={pag <= 1} onClick={() => setPagina(pag - 1)}>‹ Anterior</Button>
+                <span className="t-footnote c-secondary t-numeric">Página {pag} de {totalPaginas}</span>
+                <Button size="sm" variant="secondary" disabled={pag >= totalPaginas} onClick={() => setPagina(pag + 1)}>Siguiente ›</Button>
+              </nav>
+            )}
+          </div>
         </div>
       )}
 
@@ -504,7 +560,7 @@ export function SalidasPage() {
           inventario={articulos}
           puedeEditar={puedeEditar}
           puedeEliminar={puedeEliminar}
-          onDespachar={sel => { setDespacho({ id: sel.id, itemIds: sel.itemIds, mensaje: sel.mensaje, lotes: sel.lotes, cantidades: sel.cantidades, llantas: sel.llantas }); setDetalleAbierto(false); }}
+          onDespachar={despachar}
           onPdf={() => pdf(detalle, false)}
           onVistaPrevia={() => pdf(detalle, true)}
           onEditar={() => { setDetalleAbierto(false); setFormulario({ salida: detalle }); }}
@@ -516,6 +572,7 @@ export function SalidasPage() {
       <SalidaFormulario
         open={!!formulario}
         salida={formulario?.salida ?? null}
+        preset={formulario?.preset}
         onClose={() => setFormulario(null)}
         onGuardado={() => {
           setFormulario(null);
@@ -523,16 +580,12 @@ export function SalidasPage() {
         }}
       />
 
+      <SalidaInicio open={inicio} onClose={() => setInicio(false)} salidas={salidas} puedeDespachar={puedeEditar}
+        onLibre={preset => { setInicio(false); setFormulario({ salida: null, preset }); }}
+        onRecoger={sal => { setInicio(false); setPickingSalida(sal); setPicking(true); }} />
+
       <ControlSalidasSheet open={tiempos} onClose={() => setTiempos(false)} />
       <PickingSheet open={picking} inicial={pickingSalida} onClose={() => { setPicking(false); setPickingSalida(null); }} salidas={salidas} inventario={inventario ?? []} usuario={usuario} onTerminado={() => { void refrescar(); }} />
-
-      <DespacharDialogo
-        open={!!despacho}
-        mensaje={despacho?.mensaje ?? ''}
-        cargando={despachando}
-        onClose={() => setDespacho(null)}
-        onConfirmar={confirmarDespacho}
-      />
 
       <SinStockDialogo articulos={sinStock} onClose={() => setSinStock(null)} alDespachar />
 
@@ -558,6 +611,24 @@ export function SalidasPage() {
 }
 
 // ─── Piezas pequeñas ───────────────────────────────────────────────────────────
+
+/** Encabezado del menú de acciones: la salida en una mirada (como en compras) */
+function ResumenSalida({ salida: s, espera }: { salida: SalidaInv; espera: string }) {
+  const n = (s.items ?? []).length;
+  return (
+    <>
+      <div className="aco-resumen__fila">
+        <span className="aco-resumen__codigo oc-mono">{s.id}</span>
+        <EstadoBadge estado={estadoSalida(s)} />
+      </div>
+      <strong className="aco-resumen__prov">{s.placa ? `${s.placa} · ` : ''}{s.responsable || 'Sin responsable'}</strong>
+      <div className="aco-resumen__fila">
+        <span className="aco-resumen__total">{formatSoles(s.total_pen ?? 0)}</span>
+        <span className="aco-resumen__recep">{n} {n === 1 ? 'artículo' : 'artículos'}{espera ? ` · espera ${espera}` : ''}</span>
+      </div>
+    </>
+  );
+}
 
 function EstadoBadge({ estado }: { estado: EstadoSalida }) {
   if (estado === 'Despachado') return <Badge tone="green">Despachado</Badge>;

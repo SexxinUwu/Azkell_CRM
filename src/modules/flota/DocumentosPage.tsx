@@ -2,9 +2,9 @@ import './flota.css';
 import '../mantenimiento/mant.css';
 import './disponibilidad.css';
 import './documentos.css';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Briefcase, CircleAlert, Clock, FileText, Gavel, Plus, RefreshCw, Settings2, SlidersHorizontal, Wrench } from 'lucide-react';
 import { FileSpreadsheet } from '../../core/ui/IconosArchivo';
 import { Button, PageLoader } from '../../core/ui/Button';
@@ -56,7 +56,11 @@ export function DocumentosPage() {
   const [vista, setVista] = useState<Vista>('expediente');
   const [empresa, setEmpresa] = useState('TODAS');
   const [filtrando, setFiltrando] = useState(false);
-  const [grupo, setGrupo] = useState<Grupo>('todos');
+  // ?estado=vencido (desde la isla del menú) abre solo los vencidos
+  const location = useLocation();
+  const grupoUrl = (new URLSearchParams(location.search).get('estado') ?? '') as Grupo;
+  const [grupo, setGrupo] = useState<Grupo>(() => (['vigente', 'alerta', 'vencido', 'sin'].includes(grupoUrl) ? grupoUrl : 'todos'));
+  useEffect(() => { if (['vigente', 'alerta', 'vencido', 'sin'].includes(grupoUrl)) setGrupo(grupoUrl); }, [grupoUrl, location.key]);
   // Tipo de documento al que se aplica el filtro de estado ('' = el peor estado de la unidad, como siempre)
   const [tipoDoc, setTipoDoc] = useState('');
   const [alquiler, setAlquiler] = useState<FiltroAlquiler>('todas');

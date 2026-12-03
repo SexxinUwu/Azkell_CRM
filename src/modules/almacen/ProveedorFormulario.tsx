@@ -5,6 +5,7 @@ import { Button } from '../../core/ui/Button';
 import { Field, TextInput } from '../../core/ui/Field';
 import { Combobox } from '../../core/ui/Combobox';
 import { SegmentedControl } from '../../core/ui/SegmentedControl';
+import { Switch } from '../../core/ui/Switch';
 import { BANCOS_PERU, tieneYapePlin } from './bancosPeru';
 import { useToast } from '../../core/ui/Toast';
 import { api, errorMessage } from '../../core/api/client';
@@ -53,6 +54,12 @@ const nuevoContacto = (c: Partial<ContactoProveedor> = {}, principal = false): F
   key: `con${++secuenciaFila}`, id: c.id, nombre: c.nombre ?? '', cargo: c.cargo ?? '', telefono: c.telefono ?? '', email: c.email ?? '', principal: c.principal ?? principal,
 });
 
+const CONDICIONES = [
+  { clave: 'buen_contribuyente', titulo: 'Buen contribuyente', ayuda: 'Está en el padrón de buenos contribuyentes' },
+  { clave: 'agente_retencion', titulo: 'Agente de retención', ayuda: 'La SUNAT lo designó agente de retención' },
+  { clave: 'agente_percepcion', titulo: 'Agente de percepción', ayuda: 'La SUNAT lo designó agente de percepción' },
+] as const;
+
 export function ProveedorFormulario({ open, proveedor: p, inicial, onClose, onGuardado }: Props) {
   const toast = useToast();
   const [guardando, setGuardando] = useState(false);
@@ -66,6 +73,8 @@ export function ProveedorFormulario({ open, proveedor: p, inicial, onClose, onGu
   const [direccion, setDireccion] = useState('');
   const [observaciones, setObservaciones] = useState('');
   const [cuentas, setCuentas] = useState<FilaCuenta[]>([]);
+  // Condición ante la SUNAT: con cualquiera de las tres no se le retiene el 3 % del IGV
+  const [condicion, setCondicion] = useState({ buen_contribuyente: false, agente_retencion: false, agente_percepcion: false });
 
   useEffect(() => {
     if (!open) return;
@@ -78,7 +87,9 @@ export function ProveedorFormulario({ open, proveedor: p, inicial, onClose, onGu
       setDireccion(p.direccion ?? '');
       setObservaciones(p.observaciones ?? '');
       setCuentas((p.cuentas ?? []).map(c => nuevaFila(c)));
+      setCondicion({ buen_contribuyente: !!p.buen_contribuyente, agente_retencion: !!p.agente_retencion, agente_percepcion: !!p.agente_percepcion });
     } else {
+      setCondicion({ buen_contribuyente: false, agente_retencion: false, agente_percepcion: false });
       setTipoDoc('RUC');
       setNombre(inicial?.nombre ?? ''); setRuc(inicial?.ruc ?? ''); setContactos([]);
       setDireccion(''); setObservaciones(''); setCuentas([]);
@@ -142,6 +153,7 @@ export function ProveedorFormulario({ open, proveedor: p, inicial, onClose, onGu
         direccion: direccion || null,
         observaciones: observaciones || null,
         cuentas: cuentas.map(({ key: _key, ...c }) => ({ ...c, banco: c.banco || null, numero_cuenta: c.numero_cuenta || null, cci: c.cci || null })),
+        ...condicion,
       }, p?.id)) as { id?: string | number } | undefined;
       toast(p ? 'Proveedor actualizado' : 'Proveedor registrado');
       onGuardado(p ? p.id : res?.id != null ? String(res.id) : undefined);
@@ -194,6 +206,24 @@ export function ProveedorFormulario({ open, proveedor: p, inicial, onClose, onGu
             <Field label="Observaciones">
               {pp => <TextInput {...pp} value={observaciones} placeholder="Notas adicionales" onChange={ev => setObservaciones(ev.target.value)} />}
             </Field>
+
+            {tipoDoc === 'RUC' && (
+              <fieldset style={{ margin: 0, padding: 0, border: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <legend className="t-footnote c-secondary" style={{ padding: 0, marginBottom: 6, fontWeight: 600 }}>Condición ante la SUNAT</legend>
+                <div style={{ borderRadius: 'var(--r-lg)', background: 'var(--fill-1)', overflow: 'hidden' }}>
+                  {CONDICIONES.map((c, i) => (
+                    <label key={c.clave} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', cursor: 'pointer', borderTop: i ? '1px solid var(--separator)' : 0 }}>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <strong style={{ display: 'block', fontSize: '0.9375rem', fontWeight: 500 }}>{c.titulo}</strong>
+                        <small className="c-secondary" style={{ fontSize: '0.75rem' }}>{c.ayuda}</small>
+                      </span>
+                      <Switch label={c.titulo} checked={condicion[c.clave]} onChange={v => setCondicion(x => ({ ...x, [c.clave]: v }))} />
+                    </label>
+                  ))}
+                </div>
+                <small className="c-secondary" style={{ fontSize: '0.75rem' }}>Si tiene cualquiera de las tres, las órdenes no le retienen el 3 % del IGV. El sistema las actualiza cada domingo con los padrones de la SUNAT.</small>
+              </fieldset>
+            )}
           </>
         )}
 

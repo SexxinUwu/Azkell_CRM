@@ -1,0 +1,133 @@
+/* Ticket de resumen antes de generar una orden: recibo de ticketera (web) y pase con muescas (tableta y teléfono) */
+.tko-escena { position: fixed; inset: 0; z-index: 90; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; overscroll-behavior: contain; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); background: rgba(10, 10, 12, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.tko-escena > * { margin: auto 0; }
+
+/* Alertas del sistema, arriba del ticket */
+.tko-avisos { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.tko-aviso { display: flex; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--surface); color: var(--label); box-shadow: inset 4px 0 0 var(--amber); font-size: 0.875rem; line-height: 1.4; }
+.tko-aviso > svg { flex: none; color: var(--amber-ink); margin-top: 1px; }
+.tko-aviso strong { display: block; font-weight: 600; }
+.tko-aviso span { color: var(--label-2); }
+.tko-revisado { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--label); font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: box-shadow .2s; }
+.tko-revisado input { position: absolute; opacity: 0; pointer-events: none; }
+.tko-revisado__caja { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 7px; border: 2px solid var(--label-3); color: #fff; transition: background .15s, border-color .15s; }
+.tko-revisado--ok .tko-revisado__caja { background: var(--green); border-color: var(--green); }
+.tko-revisado--falta { box-shadow: 0 0 0 2px var(--amber); }
+.tko-revisado:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Botones */
+.tko-acciones { display: flex; gap: 10px; width: 100%; }
+.tko-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 18px; border: 0; border-radius: var(--r-full); font: inherit; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: transform .12s, background .15s, opacity .15s; }
+.tko-btn:active:not(:disabled) { transform: scale(0.97); }
+.tko-btn:disabled { opacity: .55; cursor: default; }
+.tko-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tko-btn--suave { flex: 1; background: rgba(255, 255, 255, 0.14); color: #fff; }
+.tko-btn--suave:hover:not(:disabled) { background: rgba(255, 255, 255, 0.22); }
+.tko-btn--principal { flex: 2; background: #fff; color: #111; }
+.tko-btn--principal:hover:not(:disabled) { background: #f1f1f1; }
+.tko-btn kbd { padding: 2px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.07); font: 500 0.6875rem var(--font-mono); color: #666; }
+
+/* ── A · Recibo de ticketera ── */
+.tko-recibo-col { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; max-width: 400px; }
+.tko-impresora { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; }
+.tko-ranura { position: relative; z-index: 2; width: calc(100% + 16px); height: 16px; border-radius: 10px; background: linear-gradient(#2b2b2f, #121214); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.tko-ranura::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: 4px; height: 3px; border-radius: 2px; background: #000; }
+.tko-papel-marco { width: 100%; margin-top: -8px; overflow: hidden; padding-bottom: 10px; }
+.tko-papel {
+  --tinta: #1f1d1a; --tinta-2: #6b665d; --rojo: #c8102e;
+  position: relative; padding: 26px 24px 30px; background: #fbf8f1; color: var(--tinta);
+  font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.55;
+  background-image: radial-gradient(rgba(0, 0, 0, 0.035) 1px, transparent 1px); background-size: 4px 4px;
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.25));
+}
+.tko-papel hr { border: 0; border-top: 2px dashed rgba(0, 0, 0, 0.28); margin: 12px 0; }
+.tko-papel__cab { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--font-sans, inherit); font-weight: 700; letter-spacing: .02em; }
+.tko-papel__tipo { color: var(--rojo); font-size: 0.875rem; }
+.tko-papel__empresa { margin-top: 14px; text-align: center; font-family: 'Brush Script MT', 'Segoe Script', cursive; font-size: 2.1rem; line-height: 1.1; color: var(--rojo); }
+.tko-papel__fecha { text-align: center; color: var(--tinta-2); font-size: 0.75rem; }
+.tko-papel__datos { margin: 0; display: grid; gap: 2px; }
+.tko-papel__datos div { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 8px; }
+.tko-papel__datos dt { color: var(--tinta-2); }
+.tko-papel__datos dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.tko-papel__items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 210px; overflow-y: auto; }
+.tko-papel__items li { display: flex; align-items: flex-end; gap: 6px; }
+.tko-papel__desc { min-width: 0; max-width: 68%; }
+.tko-papel__puntos { flex: 1; min-width: 12px; border-bottom: 2px dotted rgba(0, 0, 0, 0.35); margin-bottom: 5px; }
+.tko-papel__items li > span:last-child { white-space: nowrap; }
+.tko-papel__totales { display: grid; gap: 2px; }
+.tko-papel__totales > div, .tko-pase__totales > div { display: flex; justify-content: space-between; gap: 10px; }
+.tko-papel__totales > div > span:first-child { color: var(--tinta-2); }
+.tko-papel__totales .tko-fila-total > span:first-child { color: var(--tinta); }
+.tko-papel__totales .tko-menos, .tko-papel__totales .tko-menos > span:first-child { color: var(--rojo); }
+.tko-papel__neto { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; padding-top: 10px; border-top: 2px dashed rgba(0, 0, 0, 0.28); font-weight: 700; }
+.tko-papel__neto strong { font-size: 1.5rem; letter-spacing: -.01em; }
+.tko-papel__tc { text-align: right; color: var(--tinta-2); font-size: 0.75rem; }
+.tko-barras { display: block; width: 78%; height: 46px; margin: 18px auto 4px; color: var(--tinta); }
+.tko-papel__codigo { text-align: center; font-size: 0.75rem; letter-spacing: .3em; color: var(--tinta-2); }
+.tko-papel__gracias { margin-top: 10px; text-align: center; font-family: 'Brush Script MT', 'Segoe Script', cursive; font-size: 1.6rem; color: var(--rojo); }
+.tko-sello { position: absolute; left: 50%; top: 46%; translate: -50% -50%; padding: 6px 16px; border: 4px double #c8102e; border-radius: 10px; color: #c8102e; font: 800 1.6rem/1 var(--font-sans, system-ui); letter-spacing: .12em; background: rgba(251, 248, 241, 0.55); mix-blend-mode: multiply; pointer-events: none; }
+
+/* ── B · Pase con muescas ── */
+.tko-pase-col { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 100%; max-width: 420px; }
+.tko-pase { position: relative; color: var(--label); border-radius: 26px; overflow: hidden; filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.3)); }
+/* Las muescas se cortan en el borde de cada mitad: así siempre caen sobre la línea perforada */
+.tko-pase__arriba, .tko-pase__pie { background: var(--surface); }
+.tko-pase__arriba {
+  -webkit-mask: radial-gradient(circle 14px at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 14px at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 14px at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 14px at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat;
+}
+.tko-pase__pie {
+  -webkit-mask: radial-gradient(circle 14px at 0 0, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 14px at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 14px at 0 0, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 14px at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat;
+}
+.tko-pase__cab { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; background: var(--accent); color: #fff; font-weight: 600; font-size: 0.9375rem; }
+.tko-pase__codigo { padding: 3px 10px; border-radius: var(--r-full); background: rgba(255, 255, 255, 0.22); font: 600 0.8125rem var(--font-mono); }
+.tko-pase__ruta { display: grid; grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1fr); align-items: center; gap: 8px; padding: 18px 18px 6px; }
+.tko-pase__lugar { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tko-pase__lugar--fin { text-align: right; }
+.tko-pase__lugar small { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: .06em; color: var(--label-3); }
+.tko-pase__lugar strong { font-size: 1.125rem; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tko-pase__trayecto { position: relative; height: 28px; color: var(--accent); }
+.tko-pase__trayecto svg { position: absolute; inset: 9px 0 auto; width: 100%; height: 10px; overflow: visible; }
+.tko-pase__vehiculo { position: absolute; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1.5px var(--accent); color: var(--accent); }
+.tko-pase__grid { margin: 0; padding: 12px 18px 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.tko-pase__grid div:nth-child(even) { text-align: right; }
+.tko-pase__grid dt { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: .06em; color: var(--label-3); }
+.tko-pase__grid dd { margin: 2px 0 0; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+.tko-pase__ver { display: flex; justify-content: space-between; align-items: center; width: calc(100% - 36px); margin: 10px 18px 0; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--fill-1); color: var(--label); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.tko-pase__items { list-style: none; margin: 0 18px; padding: 0; overflow: hidden; font-size: 0.8125rem; }
+.tko-pase__items li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--separator); }
+.tko-pase__items li span:last-child { white-space: nowrap; font-weight: 600; }
+.tko-pase__perforado { height: 2px; margin: 18px 24px 0; background: linear-gradient(90deg, var(--label-3) 50%, transparent 0) 0 0 / 12px 2px repeat-x; opacity: .5; }
+.tko-pase__pie { padding: 16px 18px 18px; }
+.tko-pase__totales { display: grid; gap: 3px; font-size: 0.8125rem; color: var(--label-2); }
+.tko-pase__totales .tko-fila-total { color: var(--label); font-weight: 600; }
+.tko-pase__totales .tko-menos { color: var(--red-ink); }
+.tko-pase__neto { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.tko-pase__neto small { display: block; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: .06em; color: var(--label-3); }
+.tko-pase__neto strong { font-size: 1.75rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.tko-pase__neto .tko-barras { width: 96px; height: 38px; margin: 0; flex: none; color: var(--label); }
+.tko-sello--pase { top: 40%; background: transparent; mix-blend-mode: normal; border-color: var(--green-ink); color: var(--green-ink); }
+
+/* Deslizar para generar */
+.tko-desliza { position: relative; height: 60px; border-radius: var(--r-full); background: rgba(255, 255, 255, 0.14); overflow: hidden; touch-action: pan-y; user-select: none; }
+.tko-desliza__relleno { position: absolute; inset: 0 auto 0 0; border-radius: var(--r-full); background: var(--accent); }
+.tko-desliza--ok .tko-desliza__relleno { background: var(--green); }
+.tko-desliza__texto { position: absolute; inset: 0; display: grid; place-items: center; padding-left: 40px; color: #fff; font-weight: 600; font-size: 0.9375rem; pointer-events: none; }
+.tko-desliza__perilla { position: absolute; top: 4px; left: 4px; display: grid; place-items: center; width: 52px; height: 52px; border: 0; border-radius: 50%; background: #fff; color: #111; cursor: grab; touch-action: none; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+.tko-desliza__perilla:active { cursor: grabbing; }
+.tko-desliza__perilla:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.tko-desliza:not(.tko-desliza--ok) .tko-desliza__perilla svg { animation: tko-empuja 1.6s 1s ease-in-out infinite; }
+@keyframes tko-empuja { 0%, 100% { transform: none; } 50% { transform: translateX(4px); } }
+.tko-acciones--pase .tko-btn { min-height: 44px; }
+
+@media (max-width: 639px) {
+  .tko-escena { padding: 16px 12px; }
+  .tko-pase__lugar strong { font-size: 1rem; }
+  .tko-pase__neto strong { font-size: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tko-desliza__perilla svg { animation: none !important; }
+}

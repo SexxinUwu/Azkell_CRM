@@ -55,3 +55,29 @@
 .pk-espera--verde { background: rgba(52, 199, 89, .16); color: #15803d; }
 .pk-espera--ambar { background: rgba(245, 158, 11, .18); color: #b45309; }
 .pk-espera--rojo { background: rgba(255, 59, 48, .14); color: #b4232a; }
+
+/* ═══ Rediseño (mismo estilo que la salida libre): zona de escaneo morada, filas agrupadas, botones grandes ═══ */
+.pk-fijo { padding: 10px 12px 12px; border-radius: var(--r-lg); border: 1.5px dashed color-mix(in srgb, #af52de 55%, transparent); background: color-mix(in srgb, #af52de 6%, var(--surface)); }
+.pk-progreso { height: 6px; background: var(--fill-1); }
+.pk-progreso__barra { background: #34c759; }
+.pk-progreso__texto { font-variant-numeric: tabular-nums; }
+.pk-entrada .input { min-height: 48px; font-size: 1.0625rem; }
+.pk-lineas, .pk-lista { gap: 0; border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 0 0 0.5px var(--separator); overflow: hidden; }
+.pk-linea, .pk-salida { border-radius: 0; box-shadow: none; background: transparent; transition: background .3s, opacity .3s; }
+.pk-lineas > li + li .pk-linea, .pk-lineas > li + li.pk-linea, .pk-lista > li + li .pk-salida { border-top: 0.5px solid var(--separator); }
+.pk-salida { border: 0; }
+.pk-salida--on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.pk-linea--lista { opacity: .5; background: color-mix(in srgb, #34c759 6%, transparent); }
+.pk-linea__check { width: 30px; height: 30px; border-width: 1.5px; }
+.pk-linea--lista .pk-linea__check { background: #34c759; border-color: #34c759; }
+.pk-linea__cuerpo b { font-size: 0.9375rem; font-weight: 500; }
+.pk-linea__cant { gap: 2px; padding: 3px; border-radius: 14px; background: var(--fill-1); }
+.pk-linea__cant button { width: 40px; height: 40px; border-radius: 11px; background: transparent; }
+.pk-linea__cant button:hover:not(:disabled) { background: var(--surface); }
+.pk-linea__cant > span { min-width: 3.5rem; text-align: center; font-size: 0.9375rem; }
+.pk-res { box-shadow: 0 0 0 0.5px var(--separator); }
+@media (max-width: 520px) {
+  .pk-linea { flex-wrap: wrap; row-gap: 6px; }
+  .pk-linea__cuerpo { flex-basis: calc(100% - 42px); }
+  .pk-linea__cant { margin-left: 42px; }
+}

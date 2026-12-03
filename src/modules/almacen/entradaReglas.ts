@@ -240,6 +240,13 @@ export interface LineaOC {
   importe: string;
   refCosto: number | null;
   unidad?: string | null;
+  /** Texto de la fila en la cotización leída con IA (para comparar con nuestro nombre) */
+  textoCot?: string | null;
+  /** Clave de la fila leída (N° de parte o texto normalizado) y su código: se guardan como equivalencia al generar la orden */
+  claveCot?: string | null;
+  codigoCot?: string | null;
+  /** Artículo nuestro que se parece a la fila leída, para confirmarlo con un toque */
+  sugerido?: { id: string; nombre: string } | null;
 }
 
 export type CampoLinea = 'cantidad' | 'vu' | 'pu' | 'importe';

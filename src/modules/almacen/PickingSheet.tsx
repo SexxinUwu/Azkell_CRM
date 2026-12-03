@@ -327,7 +327,8 @@ export function PickingSheet({ open, onClose, salidas, inventario, usuario, onTe
             </div>
 
             <ul className="pk-lineas">
-              {lineas.map(l => (
+              {/* Lo que falta recoger arriba; lo completo baja al final (siempre se ve lo próximo) */}
+              {[...lineas.filter(l => !completa(l)), ...lineas.filter(l => completa(l))].map(l => (
                 <li key={l.key} className={`pk-linea${completa(l) ? ' pk-linea--lista' : ''}`}>
                   <button type="button" className="pk-linea__check" aria-label={completa(l) ? 'Deshacer' : 'Marcar completo'} title={completa(l) ? 'Deshacer' : 'Marcar completo'} disabled={esLl(l)} onClick={() => completar(l.key)}>
                     {completa(l) ? <Check size={18} strokeWidth={3} /> : null}
@@ -335,7 +336,7 @@ export function PickingSheet({ open, onClose, salidas, inventario, usuario, onTe
                   <span className="pk-linea__cuerpo">
                     <b>{l.descripcion}</b>
                     <small>
-                      {l.ubicacion ? <span className="pk-ubi">{l.ubicacion}</span> : <span className="pk-ubi pk-ubi--sin">Sin ubicación</span>}
+                      {l.ubicacion && <span className="pk-ubi">{l.ubicacion}</span>}
                       {l.inventarioId} · {l.folio}{l.destino ? ` · ${l.destino}` : ''}
                       {Object.entries(l.lotes).map(([n, c]) => <span key={n} className="pk-lote">Lote {n} ×{cant(c)}</span>)}
                     </small>

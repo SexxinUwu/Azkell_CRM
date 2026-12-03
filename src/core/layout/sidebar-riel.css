@@ -1,0 +1,114 @@
+/* ═══ Barra lateral de escritorio (rediseño 2026-12): riel de módulos, burbuja, lente, anillos, isla y panel fijado ═══ */
+.app { --sidebar-w: 21.5rem; --riel-ancho: var(--rail-w); }
+.riel { --resorte: cubic-bezier(0.3, 1.35, 0.5, 1); }
+.sidebar.riel.sidebar--fijo { width: var(--sidebar-w); }
+@media (min-width: 1024px) { .sidebar.riel { display: flex; } }
+
+.riel__col { position: relative; z-index: 2; flex: none; width: var(--riel-ancho); height: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 0 12px; border-radius: 1.625rem; isolation: isolate; background: var(--glass-thick); backdrop-filter: var(--glass-blur-thick); -webkit-backdrop-filter: var(--glass-blur-thick); box-shadow: var(--glass-shadow); }
+.riel__col::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--glass-sheen); pointer-events: none; }
+.riel--fijo .riel__col { border-radius: 1.625rem 0 0 1.625rem; box-shadow: none; }
+
+.riel__marca { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; transition: transform .25s var(--resorte); }
+.riel__marca:hover { transform: rotate(-6deg) scale(1.06); }
+
+/* Isla: píldora oscura con lo que está en curso */
+.riel-isla { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 46px; height: 30px; flex: none; border: 0; border-radius: 15px; background: var(--label); color: var(--bg, #fff); cursor: pointer; font: inherit; transition: transform .25s var(--resorte), width .3s var(--resorte); }
+.riel-isla:hover { transform: scale(1.06); }
+.riel-isla:active { transform: scale(.94); }
+.riel-isla__n { font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.riel-isla--viva::after { content: ''; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: #ff9500; box-shadow: 0 0 0 2px var(--surface); animation: riel-latido 2.2s ease-in-out infinite; }
+@keyframes riel-latido { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: .65; } }
+
+/* Lista de módulos */
+.riel__lista { position: relative; flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%); }
+.riel__lista::-webkit-scrollbar { display: none; }
+.riel__lente { position: absolute; top: 0; left: 50%; width: 46px; height: 46px; margin-left: -23px; border-radius: 15px; background: color-mix(in srgb, var(--c) 16%, var(--surface)); box-shadow: 0 1px 0 rgba(255, 255, 255, .5) inset, 0 6px 16px -8px color-mix(in srgb, var(--c) 70%, transparent); transition: transform .45s var(--resorte), background .3s ease; pointer-events: none; }
+.riel__mod { position: relative; z-index: 1; display: grid; place-items: center; width: 46px; height: 46px; flex: none; border: 0; border-radius: 15px; background: transparent; color: color-mix(in srgb, var(--c) 62%, var(--label-3)); cursor: pointer; transition: color .2s, transform .25s var(--resorte); }
+.riel__mod:hover, .riel__mod--abierto { color: var(--c); transform: scale(1.06); }
+.riel__mod:active { transform: scale(.92); }
+.riel__mod--activo { color: var(--c); }
+.riel__mod--activo::before { content: ''; position: absolute; left: -12px; top: 13px; width: 4px; height: 20px; border-radius: 0 4px 4px 0; background: var(--c); }
+.riel__mod:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.riel__anillo { position: absolute; inset: 1px; width: 44px; height: 44px; transform: rotate(-90deg); pointer-events: none; }
+.riel__anillo circle { fill: none; stroke-width: 2.2; }
+.riel__anillo-fondo { stroke: color-mix(in srgb, var(--c) 14%, transparent); }
+.riel__anillo-carga { stroke: var(--c); stroke-linecap: round; transition: stroke-dasharray .6s var(--resorte); }
+.riel__n { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--c); color: #fff; font-size: 0.6875rem; font-weight: 700; line-height: 18px; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--surface); }
+
+.riel__base { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--separator); width: 44px; }
+.riel__accion { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 13px; background: transparent; color: var(--label-2); cursor: pointer; transition: background .15s, transform .2s var(--resorte); }
+.riel__accion:hover { background: var(--fill-subtle); color: var(--label); transform: scale(1.06); }
+.riel__yo { display: grid; place-items: center; padding: 2px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; transition: transform .25s var(--resorte), box-shadow .2s; }
+.riel__yo:hover, .riel__yo--abierto { transform: scale(1.08); box-shadow: 0 0 0 2px var(--accent); }
+
+/* Flotantes (burbuja, isla, cuenta): al lado del riel */
+.riel-flota { position: absolute; z-index: 40; left: calc(var(--riel-ancho) + 10px); border-radius: 20px; background: var(--surface); box-shadow: var(--glass-shadow), 0 24px 48px -16px rgba(0, 0, 0, .28); border: 0.5px solid var(--separator); }
+.riel-burbuja { width: 264px; display: flex; flex-direction: column; max-height: var(--alto-max, calc(100dvh - 16px)); transform-origin: left top; }
+/* Lista larga: se desliza por dentro; la barra no se ve hasta pasar el cursor, y los bordes se desvanecen si hay más contenido */
+.riel-burbuja__scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 8px; border-radius: inherit; scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .2s; --fade: 28px; }
+.riel-burbuja__scroll:hover { scrollbar-color: color-mix(in srgb, var(--label) 22%, transparent) transparent; }
+.riel-burbuja__scroll::-webkit-scrollbar { width: 6px; }
+.riel-burbuja__scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
+.riel-burbuja__scroll:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--label) 22%, transparent); }
+.riel-burbuja__scroll--abajo { -webkit-mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent); mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent); }
+.riel-burbuja__scroll--arriba { -webkit-mask-image: linear-gradient(transparent, #000 var(--fade)); mask-image: linear-gradient(transparent, #000 var(--fade)); }
+.riel-burbuja__scroll--arriba.riel-burbuja__scroll--abajo { -webkit-mask-image: linear-gradient(transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); mask-image: linear-gradient(transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+.riel-burbuja::before { content: ''; position: absolute; left: -6px; top: var(--flecha, 26px); width: 12px; height: 12px; background: var(--surface); border-left: 0.5px solid var(--separator); border-bottom: 0.5px solid var(--separator); transform: rotate(45deg); border-radius: 0 0 0 3px; }
+
+/* Contenido de un módulo (burbuja y panel fijado) */
+.riel-mod__cab { display: flex; flex-direction: column; gap: 1px; padding: 4px 10px 8px; }
+.riel-mod__titulo { font-size: 1rem; font-weight: 700; color: var(--c); letter-spacing: -.01em; }
+.riel-mod__ind { font-size: 0.75rem; color: var(--label-2); }
+.riel-mod__grupo + .riel-mod__grupo { margin-top: 6px; padding-top: 6px; border-top: 0.5px solid var(--separator); }
+.riel-mod__sub { display: block; padding: 4px 10px 2px; font-size: 0.6875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--label-3); }
+.riel-mod__fila { position: relative; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 10px; border-radius: 11px; color: var(--label); text-decoration: none; font-size: 0.875rem; font-weight: 500; animation: riel-entra .32s var(--resorte, ease) both; animation-delay: calc(var(--i, 0) * 8ms); transition: background .12s; }
+.riel-mod__fila:hover { background: var(--fill-subtle); text-decoration: none; }
+.riel-mod__fila:focus-visible { outline: 2px solid var(--c); outline-offset: -2px; }
+.riel-mod__fila--activa { background: color-mix(in srgb, var(--c) 12%, transparent); font-weight: 600; }
+.riel-mod__fila--pronto { color: var(--label-3); }
+.riel-mod__icono { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 8px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); }
+.riel-mod__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.riel-mod__n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ff3b30; color: #fff; font-size: 0.6875rem; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.riel-mod__check { color: var(--c); flex: none; }
+.riel-mod__pronto { font-size: 0.6875rem; font-weight: 600; color: var(--label-3); }
+@keyframes riel-entra { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+
+/* Panel fijado: unido al riel, con la pestaña activa que entra al riel y el nombre en vertical */
+.riel__panel { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 14px 10px 14px 6px; border-radius: 0 1.625rem 1.625rem 0; background: var(--surface); box-shadow: var(--glass-shadow); overflow: hidden; }
+.riel__panel-cuerpo { position: relative; z-index: 1; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.riel__panel-cuerpo::-webkit-scrollbar { display: none; }
+.riel-mod__fila--pestana { background: color-mix(in srgb, var(--c) 14%, var(--surface)); }
+.riel-mod__fila--pestana::before { content: ''; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--c); }
+.riel__vertical { position: absolute; right: 8px; bottom: 16px; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 2.75rem; font-weight: 800; letter-spacing: -.02em; line-height: 1; color: color-mix(in srgb, var(--c) 9%, transparent); pointer-events: none; white-space: nowrap; }
+
+/* Isla expandida */
+.riel-isla__pop { top: 56px; width: 300px; padding: 14px 10px 10px; background: #111214; color: #f5f5f7; border-color: rgba(255, 255, 255, .08); }
+.riel-isla__titulo { margin: 0 8px 6px; font-size: 0.75rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(255, 255, 255, .55); }
+.riel-isla__vacio { margin: 0 8px 6px; font-size: 0.875rem; color: rgba(255, 255, 255, .75); }
+.riel-isla__fila { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; color: #f5f5f7; text-decoration: none; }
+.riel-isla__fila:hover { background: rgba(255, 255, 255, .08); text-decoration: none; }
+.riel-isla__punto { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
+.riel-isla__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.riel-isla__texto strong { font-size: 0.875rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.riel-isla__texto small { font-size: 0.75rem; color: rgba(255, 255, 255, .6); }
+.riel-isla__cuenta { min-width: 26px; padding: 2px 8px; border-radius: 10px; background: var(--c); color: #fff; font-size: 0.75rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* Menú de la cuenta */
+.riel-cuenta { bottom: 8px; width: 280px; padding: 8px; transform-origin: left bottom; }
+.riel-cuenta__cab { display: flex; align-items: center; gap: 10px; padding: 8px 8px 12px; margin-bottom: 4px; border-bottom: 0.5px solid var(--separator); }
+.riel-cuenta__cab > span { min-width: 0; display: flex; flex-direction: column; }
+.riel-cuenta__cab strong { font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.riel-cuenta__cab small { font-size: 0.75rem; color: var(--label-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.riel-cuenta__fila { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 4px 8px; border: 0; border-radius: 11px; background: transparent; color: var(--label); font: inherit; font-size: 0.875rem; text-align: left; text-decoration: none; cursor: pointer; }
+.riel-cuenta__fila:hover { background: var(--fill-subtle); text-decoration: none; }
+.riel-cuenta__icono { display: grid; place-items: center; width: 22px; flex: none; }
+.riel-cuenta__texto { flex: 1; }
+.riel-cuenta__extra { font-size: 0.6875rem; font-weight: 600; color: var(--label-3); }
+.riel-cuenta__pie { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding-top: 6px; border-top: 0.5px solid var(--separator); }
+.riel-cuenta__salir { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border: 0; border-radius: 11px; background: transparent; color: var(--red-ink, #d70015); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.riel-cuenta__salir:hover { background: color-mix(in srgb, #ff3b30 10%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .riel__lente, .riel__mod, .riel-isla, .riel__marca, .riel-mod__fila { transition: none !important; animation: none !important; }
+  .riel-isla--viva::after { animation: none; }
+}
