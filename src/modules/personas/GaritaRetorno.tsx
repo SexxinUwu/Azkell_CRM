@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardCheck, Download, Eye, FileDown, Images, ListChecks, LogIn, PenLine, ShieldCheck, ShieldAlert, Trash2, Truck } from 'lucide-react';
 import { MessageCircle } from '../../core/ui/IconosArchivo';
 import { Button } from '../../core/ui/Button';
+import { Combobox, type ComboboxOption } from '../../core/ui/Combobox';
 import { useToast } from '../../core/ui/Toast';
 import { api, errorMessage } from '../../core/api/client';
 import { useAuth } from '../../core/auth/AuthProvider';
@@ -58,9 +59,17 @@ export function GaritaRetorno({ rec, empresa, recursos, puedeCrear, puedeElimina
   const docsT = useDocsPlaca(rec.placa_tracto);
   const docsC = useDocsPlaca(rec.retorno_placa_carreta || rec.placa_carreta);
   const fotosDe = (f: 'salida' | 'retorno') => (rec.fotos ?? []).filter(x => x.tipo === f).length;
-  const tieneChk = (v?: ValoresChk | null) => !!v && Object.keys(v).length > 0;
+  const tieneChkDe = (v: ValoresChk | null | undefined, aviso: unknown) => (v ? Object.keys(v).length > 0 : !!Number(aviso));
   const insp = resumenInspeccion(chk, plantilla.data ?? [], fotos.length);
   const kmListo = !!km.trim() && !isNaN(Number(km)) && Number(km) > 0;
+  // Mismas listas que la salida: conductores y carretas del sistema (se puede escribir otro si no está)
+  const opciones = (lista: string[] | undefined, actual: string): ComboboxOption[] => {
+    const todos = Array.from(new Set([...(lista ?? []), ...(actual ? [actual] : [])].map(x => String(x).trim()).filter(Boolean)));
+    return todos.map(x => ({ value: x, label: x }));
+  };
+  const opcConductores = useMemo(() => opciones(recursos?.conductores, conductor), [recursos?.conductores, conductor]);
+  const opcCarretas = useMemo(() => opciones(recursos?.carretasGlobales?.length ? recursos.carretasGlobales : recursos?.placas, carreta),
+    [recursos?.carretasGlobales, recursos?.placas, carreta]);
 
   const pillEstado = useMemo(() => {
     if (!enRuta) return <span className="gar-pill gar-pill--ok"><CheckCircle2 size={13} /> COMPLETADO</span>;
@@ -164,7 +173,7 @@ export function GaritaRetorno({ rec, empresa, recursos, puedeCrear, puedeElimina
           <div className="gar-nota"><ShieldCheck size={14} className="c-azul" /> Despacho registrado por: <strong>{rec.creado_por || 'Oficial de Seguridad'}</strong></div>
           <Firmas titulo="Firmas Digitales de Salida" ico={<PenLine size={14} />} a={rec.firma_salida_conductor} b={rec.firma_salida_vigilancia} etqA="Conductor" etqB="Vigilancia" />
           <div className="gar-botones">
-            {tieneChk(rec.salida_checklist_json) && <Button variant="secondary" icon={<ListChecks size={16} />} onClick={() => setVerChk('salida')}>Ver Checklist</Button>}
+            {tieneChkDe(rec.salida_checklist_json, rec.tiene_chk_salida) && <Button variant="secondary" icon={<ListChecks size={16} />} onClick={() => setVerChk('salida')}>Ver Checklist</Button>}
             {fotosDe('salida') > 0 && <Button variant="secondary" icon={<Images size={16} />} onClick={() => setVerFotos('salida')}>Fotos ({fotosDe('salida')})</Button>}
             {botonesActa('salida')}
           </div>
@@ -184,12 +193,13 @@ export function GaritaRetorno({ rec, empresa, recursos, puedeCrear, puedeElimina
             <div className="gar-fila2 gar-campo">
               <div>
                 <label className="gar-etq" htmlFor="gar-ret-cond">Conductor de Retorno</label>
-                <input id="gar-ret-cond" className="gar-input" value={conductor} placeholder="Nombre del conductor" onChange={e => setConductor(e.target.value)} />
+                <Combobox id="gar-ret-cond" options={opcConductores} value={conductor || null} placeholder="Busca el conductor…"
+                  onChange={v => setConductor(v ?? '')} onCreate={t => setConductor(t.trim().toUpperCase())} createLabel="Usar" />
               </div>
               <div>
                 <label className="gar-etq" htmlFor="gar-ret-car">Semirremolque / Carreta</label>
-                <input id="gar-ret-car" className={`gar-input${malo === 'carreta' ? ' gar-input--mal' : ''}`} style={{ textTransform: 'uppercase' }} value={carreta} placeholder="Placa carreta (opcional)"
-                  onChange={e => { setCarreta(e.target.value.toUpperCase()); setMalo(null); }} />
+                <Combobox id="gar-ret-car" aria-invalid={malo === 'carreta'} options={opcCarretas} value={carreta || null} placeholder="Busca la placa (opcional)…"
+                  onChange={v => { setCarreta((v ?? '').toUpperCase()); setMalo(null); }} />
               </div>
             </div>
             {esRuta ? (
@@ -254,7 +264,7 @@ export function GaritaRetorno({ rec, empresa, recursos, puedeCrear, puedeElimina
             <div className="gar-nota"><ShieldCheck size={14} className="c-verde" /> Recepción registrada por: <strong>{rec.retorno_creado_por || rec.creado_por || 'Oficial de Seguridad'}</strong></div>
             <Firmas titulo="Firmas Digitales de Retorno" ico={<PenLine size={14} />} a={rec.firma_retorno_conductor} b={rec.firma_retorno_vigilancia} etqA="Conductor (Retorno)" etqB="Vigilancia (Retorno)" />
             <div className="gar-botones">
-              {tieneChk(rec.retorno_checklist_json) && <Button variant="secondary" icon={<ListChecks size={16} />} onClick={() => setVerChk('retorno')}>Ver Checklist</Button>}
+              {tieneChkDe(rec.retorno_checklist_json, rec.tiene_chk_retorno) && <Button variant="secondary" icon={<ListChecks size={16} />} onClick={() => setVerChk('retorno')}>Ver Checklist</Button>}
               {fotosDe('retorno') > 0 && <Button variant="secondary" icon={<Images size={16} />} onClick={() => setVerFotos('retorno')}>Fotos ({fotosDe('retorno')})</Button>}
               {botonesActa('retorno')}
             </div>

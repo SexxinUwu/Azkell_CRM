@@ -12,6 +12,8 @@ export interface Registro {
   salida_observaciones: string | null; salida_has_alert: number | boolean; retorno_fecha: string | null; retorno_hora: string | null; retorno_km: number | null;
   retorno_observaciones: string | null; retorno_has_alert: number | boolean; creado_por: string | null; retorno_creado_por: string | null;
   retorno_conductor?: string | null; retorno_placa_carreta?: string | null;
+  /** La lista liviana no trae el checklist: solo avisa si existe */
+  tiene_chk_salida?: number | boolean; tiene_chk_retorno?: number | boolean;
   empresa?: string | null; empresa_nombre?: string;
   firma_salida_conductor?: string | null; firma_salida_vigilancia?: string | null; firma_retorno_conductor?: string | null; firma_retorno_vigilancia?: string | null;
   salida_checklist_json?: ValoresChk | null; retorno_checklist_json?: ValoresChk | null;
@@ -113,8 +115,21 @@ export function useRecursos(empresa: string) {
 export function useRegistros(empresa: string) {
   return useQuery<Registro[]>({
     queryKey: ['personas', 'garita', empresa === 'TODAS'],
-    queryFn: () => api<Registro[]>('/seguridad/unidades?limit=300', { headers: cabeceraEmpresa(empresa) }).then(r => (Array.isArray(r) ? r : [])),
+    // Liviana: sin firmas ni checklist (con ellos pesaba más de 11 MB); el expediente completo se pide al abrirlo
+    queryFn: () => api<Registro[]>('/seguridad/unidades?limit=300&ligero=1', { headers: cabeceraEmpresa(empresa) }).then(r => (Array.isArray(r) ? r : [])),
     staleTime: 15_000, refetchInterval: 60_000,
+  });
+}
+
+/** Expediente completo (firmas, checklist y fotos) */
+export const obtenerRegistro = (id: string, empresa?: string) =>
+  api<Registro>(`/seguridad/unidades/${encodeURIComponent(id)}`, { headers: empresa ? cabeceraEmpresa(empresa) : undefined });
+
+export function useRegistroCompleto(id: string | null, empresa: string) {
+  return useQuery<Registro>({
+    queryKey: ['personas', 'garita-registro', id],
+    queryFn: () => obtenerRegistro(id!, empresa),
+    enabled: !!id, staleTime: 15_000,
   });
 }
 
