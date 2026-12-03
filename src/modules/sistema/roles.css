@@ -1,10 +1,10 @@
 /* Sistema › Roles con el lenguaje de Discord: tarjetas redondeadas con filas separadas, títulos de sección
-   en gris, escudo de color por rol, interruptores a la derecha y botones anchos color "blurple".
+   en gris, escudo de color por rol, interruptores a la derecha y botones anchos del color de acento del usuario.
    Todo con los tokens del tema, así funciona igual en claro y en oscuro. */
 
 .drol, .drol-asis, .drol-miembros, .drol-niveles {
-  --drol-primario: #5865f2;
-  --drol-primario-hover: #4752c4;
+  --drol-primario: var(--accent);
+  --drol-primario-hover: var(--accent-hover);
   --drol-radio: 14px;
 }
 
@@ -78,7 +78,7 @@
   color: var(--label-2);
   cursor: text;
 }
-.drol-buscar:focus-within { box-shadow: inset 0 0 0 2px var(--drol-primario, #5865f2); }
+.drol-buscar:focus-within { box-shadow: inset 0 0 0 2px var(--drol-primario, var(--accent)); }
 .drol-buscar input {
   flex: 1;
   min-width: 0;
@@ -106,7 +106,7 @@
   cursor: pointer;
 }
 .drol-icono-boton:is(button):hover { background: var(--fill-subtle, var(--fill)); }
-.drol-icono-boton:focus-visible { outline: 2px solid var(--drol-primario, #5865f2); outline-offset: 2px; }
+.drol-icono-boton:focus-visible { outline: 2px solid var(--drol-primario, var(--accent)); outline-offset: 2px; }
 .drol-icono-boton--borde { width: 3rem; height: 3rem; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--separator); }
 
 .drol-campo {
@@ -122,7 +122,7 @@
   font-size: 1rem;
   outline: 0;
 }
-.drol-campo:focus { box-shadow: inset 0 0 0 2px var(--drol-primario, #5865f2); }
+.drol-campo:focus { box-shadow: inset 0 0 0 2px var(--drol-primario, var(--accent)); }
 .drol-campo:disabled { opacity: 0.6; }
 .drol-campo--grande { min-height: 3.5rem; font-size: 1.0625rem; }
 
@@ -147,13 +147,13 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #00a8fc;
+  color: var(--accent-ink);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
 }
 .drol-enlace:hover { text-decoration: underline; }
-.drol-enlace:focus-visible { outline: 2px solid var(--drol-primario, #5865f2); outline-offset: 2px; border-radius: 4px; }
+.drol-enlace:focus-visible { outline: 2px solid var(--drol-primario, var(--accent)); outline-offset: 2px; border-radius: 4px; }
 .drol-seccion .drol-enlace { font-size: 0.875rem; white-space: nowrap; }
 
 .drol-boton {
@@ -167,8 +167,8 @@
   cursor: pointer;
   transition: background-color 0.15s ease, opacity 0.15s ease, transform 0.12s ease;
 }
-.drol-boton--primario { background: var(--drol-primario, #5865f2); color: #fff; }
-.drol-boton--primario:hover:not(:disabled) { background: var(--drol-primario-hover, #4752c4); }
+.drol-boton--primario { background: var(--drol-primario, var(--accent)); color: #fff; }
+.drol-boton--primario:hover:not(:disabled) { background: var(--drol-primario-hover, var(--accent-hover)); }
 .drol-boton:active:not(:disabled) { transform: scale(0.98); }
 .drol-boton:disabled { opacity: 0.45; cursor: default; }
 .drol-boton:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
@@ -198,7 +198,7 @@
 .drol-item:hover { background: var(--fill-subtle, var(--fill)); }
 .drol-item:active { background: var(--fill); }
 .drol-item[aria-current='true'] { background: var(--fill); }
-.drol-item:focus-visible { outline: 2px solid var(--drol-primario, #5865f2); outline-offset: -2px; }
+.drol-item:focus-visible { outline: 2px solid var(--drol-primario, var(--accent)); outline-offset: -2px; }
 .drol-item__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .drol-item__texto b { font-size: 1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drol-item__texto small { font-size: 0.875rem; color: var(--label-2); }
@@ -207,7 +207,7 @@
 /* Selector de rol en la ficha del usuario */
 .drol-selector-rol { max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; }
 .drol-item--compacto { min-height: 3.5rem; gap: var(--s-3); padding-block: var(--s-2); }
-.drol-item--compacto[aria-checked='true'] { background: color-mix(in srgb, var(--drol-primario, #5865f2) 12%, transparent); }
+.drol-item--compacto[aria-checked='true'] { background: color-mix(in srgb, var(--drol-primario, var(--accent)) 12%, transparent); }
 .drol-radio {
   width: 1.375rem;
   height: 1.375rem;
@@ -216,7 +216,7 @@
   box-shadow: inset 0 0 0 2px var(--label-3);
   transition: box-shadow 0.15s ease;
 }
-.drol-item[aria-checked='true'] .drol-radio { box-shadow: inset 0 0 0 6px var(--drol-primario, #5865f2); }
+.drol-item[aria-checked='true'] .drol-radio { box-shadow: inset 0 0 0 6px var(--drol-primario, var(--accent)); }
 
 /* ─── Detalle del rol ─── */
 .drol-det { min-width: 0; }
@@ -240,8 +240,6 @@
 .drol-grupo { display: flex; flex-direction: column; }
 .drol-grupo--admin .switch:disabled, .drol-grupo--admin .drol-accion:disabled { opacity: 0.6; }
 
-/* Interruptores encendidos en "blurple", como en Discord */
-.drol .switch[aria-checked='true'] { background: var(--drol-primario, #5865f2); }
 
 .drol-perm { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-4); }
 .drol-perm__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -264,9 +262,9 @@
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
-.drol-accion[aria-pressed='true'] { background: var(--drol-primario, #5865f2); color: #fff; }
+.drol-accion[aria-pressed='true'] { background: var(--drol-primario, var(--accent)); color: #fff; }
 .drol-accion:disabled { cursor: default; }
-.drol-accion:focus-visible { outline: 2px solid var(--drol-primario, #5865f2); outline-offset: 2px; }
+.drol-accion:focus-visible { outline: 2px solid var(--drol-primario, var(--accent)); outline-offset: 2px; }
 
 .drol-peligro {
   margin-top: var(--s-5);
@@ -303,7 +301,7 @@
 }
 .drol-anadir b { flex: 1; font-size: 1rem; font-weight: 600; }
 .drol-anadir:hover { background: var(--fill-subtle, var(--fill)); }
-.drol-anadir__icono { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: 50%; background: var(--drol-primario, #5865f2); color: #fff; }
+.drol-anadir__icono { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: 50%; background: var(--drol-primario, var(--accent)); color: #fff; }
 
 .drol-vista-previa { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
 
@@ -325,7 +323,7 @@
 }
 button.drol-miembro { cursor: pointer; }
 button.drol-miembro:hover { background: var(--fill-subtle, var(--fill)); }
-button.drol-miembro:focus-visible { outline: 2px solid var(--drol-primario, #5865f2); outline-offset: -2px; }
+button.drol-miembro:focus-visible { outline: 2px solid var(--drol-primario, var(--accent)); outline-offset: -2px; }
 .drol-miembro--inactivo { opacity: 0.55; }
 .drol-miembro__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .drol-miembro__texto b {
@@ -349,7 +347,7 @@ button.drol-miembro:focus-visible { outline: 2px solid var(--drol-primario, #586
   color: #fff;
   transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
-.drol-miembro[aria-checked='true'] .drol-casilla { background: var(--drol-primario, #5865f2); box-shadow: none; }
+.drol-miembro[aria-checked='true'] .drol-casilla { background: var(--drol-primario, var(--accent)); box-shadow: none; }
 
 /* ─── Color ─── */
 .drol-color { display: flex; flex-direction: column; gap: var(--s-4); }
@@ -440,7 +438,7 @@ button.drol-miembro:focus-visible { outline: 2px solid var(--drol-primario, #586
   cursor: pointer;
 }
 .drol-niveles__etiqueta[aria-current='true'] { color: var(--label); font-weight: 600; }
-.drol-niveles__etiqueta:focus-visible { outline: 2px solid var(--drol-primario, #5865f2); border-radius: 6px; }
+.drol-niveles__etiqueta:focus-visible { outline: 2px solid var(--drol-primario, var(--accent)); border-radius: 6px; }
 
 .drol-niveles__pista {
   display: flex;

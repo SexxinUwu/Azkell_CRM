@@ -272,8 +272,10 @@ export function UsuariosPage() {
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
+  // Escritorio: la página ocupa la ventana como Documentos de flota; el encabezado y las pestañas quedan fijos
+  // y solo se desplaza la zona de abajo, que termina a la altura del final de la barra lateral.
   return (
-    <Page>
+    <Page wide fill>
       {!ocultarCabecera && <PageHeader
         eyebrow="Sistema"
         title="Usuarios y roles"
@@ -295,12 +297,13 @@ export function UsuariosPage() {
       </div>}
 
       {isLoading ? <PageLoader /> : (
-        <>
+        <div className={`sis-area sis-area--${tab.toLowerCase()}`}>
           {/* ── TAB: USUARIOS ── */}
           {tab === 'Usuarios' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s-3)' }}>
+            <>
               <SearchField value={busqueda} onChange={setBusqueda} placeholder="Correo, nombre, cargo o rol…" />
 
+              <div className="sis-scroll">
               {visibles.length === 0 ? (
                 <EmptyState icon={<SearchX size={22} />} title="Sin resultados">
                   <button type="button" className="placas-limpiar" onClick={() => setBusqueda('')}>Limpiar búsqueda</button>
@@ -331,12 +334,13 @@ export function UsuariosPage() {
                   ))}
               </div>
               )}
-            </div>
+              </div>
+            </>
           )}
 
           {tab === 'Roles' && <RolesPanel roles={roles} usuarios={lista} canEdit={puedeEditar} puedeAdmin={puedeAdmin} onPantallaCompleta={setRolAbierto} />}
-          {tab === 'Accesos' && <AccesosPanel usuarios={lista} roles={roles} />}
-        </>
+          {tab === 'Accesos' && <div className="sis-scroll"><AccesosPanel usuarios={lista} roles={roles} /></div>}
+        </div>
       )}
 
       {/* ── Modal crear / editar ── */}

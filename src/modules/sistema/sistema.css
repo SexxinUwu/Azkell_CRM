@@ -113,3 +113,27 @@
   .acc__cifras { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(5, 1fr); }
   .acc__cifra::before { content: attr(data-t); }
 }
+
+/* ─── Página a la medida de la barra lateral ───
+   Escritorio: como Documentos de flota (Page fill), la página llena la ventana; el título empieza a la altura
+   del borde superior de la barra lateral y la zona desplazable termina en su borde inferior. */
+.sis-area { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+@media (min-width: 1024px) {
+  .main:has(.sis-area) { padding-top: var(--s-3); }
+  .page--fill:has(.sis-area) > .page-header { margin-bottom: var(--s-4); }
+  .page--fill:has(.sis-area) .sis-tabs { flex: 0 0 auto; margin-bottom: var(--s-3); }
+  .sis-area { flex: 1 1 auto; min-height: 0; }
+  .sis-scroll, .sis-area--roles .drol-lista, .sis-area--roles .drol-det {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(60, 60, 67, 0.28) transparent;
+  }
+  .sis-scroll { flex: 1 1 auto; }
+  /* Roles: la lista y el editor se desplazan cada uno por su lado */
+  .sis-area--roles { overflow: hidden; }
+  .sis-area--roles .drol { flex: 1 1 auto; min-height: 0; height: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .sis-area--roles .drol-lista { position: static; padding-right: 2px; }
+  .sis-area--roles .drol-det { padding-bottom: 5rem; }
+}
