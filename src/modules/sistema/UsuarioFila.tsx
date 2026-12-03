@@ -1,15 +1,10 @@
 import type { CSSProperties } from 'react';
 import { Switch } from '../../core/ui/Switch';
 import { haptic } from '../../core/lib/haptics';
+import { Avatar, PildoraRol } from './rolesUi';
 
-// Sin colores de fondo por persona: la fila muestra iniciales neutras, el nombre, el cargo y el correo.
-// El rol lleva solo un punto del color del rol. Tocar la fila abre la edición; el interruptor pide confirmación.
-
-function iniciales(nombre: string): string {
-  const partes = nombre.trim().split(/\s+/).filter(Boolean);
-  const texto = (partes[0]?.[0] ?? '') + (partes.length > 1 ? partes[1][0] : '');
-  return texto.toUpperCase() || '?';
-}
+// Fila de persona al estilo de la lista de miembros de Discord: iniciales neutras, el nombre con el color
+// de su rol y la píldora del rol. Tocar la fila abre la edición; el interruptor pide confirmación.
 
 interface UsuarioFilaProps {
   nombre: string;
@@ -28,13 +23,13 @@ export function UsuarioFila({ nombre, correo, cargo, rol, rolColor, activo, ocup
   return (
     <div className={`row usr-fila${activo ? '' : ' usr-fila--inactivo'}`}>
       <button type="button" className="usr-fila__main pressable" onClick={() => { haptic('selection'); onEditar(); }} aria-label={`Editar a ${nombre}`}>
-        <span className="usr-avatar" aria-hidden>{iniciales(nombre)}</span>
+        <Avatar nombre={nombre} />
         <span className="usr-fila__texto">
-          <span className="usr-fila__nombre">{nombre.toLowerCase()}</span>
+          <span className="usr-fila__nombre" style={{ '--rol': rolColor ?? 'var(--label)' } as CSSProperties}>{nombre.toLowerCase()}</span>
           <span className="usr-fila__sub">{subtitulo || '—'}</span>
-          {rol && <span className="usr-fila__rol-movil" style={{ '--rol': rolColor ?? 'var(--label-3)' } as CSSProperties}>{rol}</span>}
+          {rol && <span className="usr-fila__rol-movil"><PildoraRol nombre={rol} color={rolColor} /></span>}
         </span>
-        {rol && <span className="usr-rol" style={{ '--rol': rolColor ?? 'var(--label-3)' } as CSSProperties}>{rol}</span>}
+        {rol && <span className="usr-rol"><PildoraRol nombre={rol} color={rolColor} /></span>}
       </button>
       <Switch checked={activo} onChange={onCambiarEstado} disabled={ocupado}
         label={`${activo ? 'Desactivar' : 'Activar'} el acceso de ${nombre}`} />
