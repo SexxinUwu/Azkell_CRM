@@ -26,11 +26,12 @@ export function EtiquetaSheet({ open, articulo: a, onClose }: { open: boolean; a
   const [copias, setCopias] = useState('3');
   const [estado, setEstado] = useState<EstadoEtiquetadora | 'buscando'>('buscando');
   const [imprimiendo, setImprimiendo] = useState(false);
-  // Lotes con saldo (los agotados no se pueden imprimir): se elige de cuál es la etiqueta
+  // Lotes con saldo (los agotados no se pueden imprimir). Por defecto sale la etiqueta de código de barras;
+  // la de lote (con QR) solo si se elige un lote
   const { data: dataLotes } = useLotes(open ? a.id : null);
   const lotes = dataLotes?.lotes ?? [];
   const [loteSel, setLoteSel] = useState<string>('');
-  const loteElegido = lotes.find(l => String(l.numero) === loteSel) ?? lotes[0] ?? null;
+  const loteElegido = lotes.find(l => String(l.numero) === loteSel) ?? null;
 
   useEffect(() => {
     if (!open) return;
@@ -73,9 +74,10 @@ export function EtiquetaSheet({ open, articulo: a, onClose }: { open: boolean; a
         </div>
 
         {lotes.length > 0 && (
-          <Field label="Lote" hint={loteElegido ? `Quedan ${loteElegido.saldo.toLocaleString('es-PE', { maximumFractionDigits: 2 })} unidades en este lote. La etiqueta lleva un QR con el lote; su costo no se imprime.` : undefined}>
+          <Field label="Tipo de etiqueta" hint={loteElegido ? `Quedan ${loteElegido.saldo.toLocaleString('es-PE', { maximumFractionDigits: 2 })} unidades en este lote. La etiqueta lleva un QR con el lote; su costo no se imprime.` : 'Etiqueta normal con código de barras.'}>
             {p => (
               <SelectInput {...p} value={String(loteElegido?.numero ?? '')} onChange={ev => setLoteSel(ev.target.value)}>
+                <option value="">Código de barras (sin lote)</option>
                 {lotes.map(l => <option key={l.id} value={l.numero}>{`Lote ${l.numero} · quedan ${l.saldo.toLocaleString('es-PE', { maximumFractionDigits: 2 })} · ${formatSoles(l.costo_unitario)} c/u`}</option>)}
               </SelectInput>
             )}
