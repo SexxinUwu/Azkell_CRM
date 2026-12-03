@@ -189,15 +189,33 @@ module.exports = (db, logAudit) => {
         }
     });
 
-    // ── GET /seguridad/unidades — Listar registros ────────────────
+    // Columnas pesadas del expediente: firmas (imágenes en base64) y checklist. La lista no las manda: 300 expedientes con firmas
+    // pesaban más de 11 MB. Se piden al abrir un expediente o al armar su PDF (GET /seguridad/unidades/:id).
+    const COLUMNAS_PESADAS = new Set(['firma_salida_conductor', 'firma_salida_vigilancia', 'firma_retorno_conductor', 'firma_retorno_vigilancia',
+        'salida_template_json', 'retorno_template_json', 'salida_checklist_json', 'retorno_checklist_json']);
+    const columnasLivianas = new WeakMap();
+    async function selectLiviano(tdb) {
+        if (columnasLivianas.has(tdb)) return columnasLivianas.get(tdb);
+        const [cols] = await tdb.promise().query('SHOW COLUMNS FROM seg_unidades_registros');
+        const lista = cols.map(c => c.Field).filter(c => !COLUMNAS_PESADAS.has(c)).map(c => `r.\`${c}\``);
+        // Solo se avisa si hay checklist, sin mandarlo
+        const sel = `SELECT ${lista.join(', ')},
+            (r.salida_checklist_json IS NOT NULL AND r.salida_checklist_json NOT IN ('', 'null', '{}')) AS tiene_chk_salida,
+            (r.retorno_checklist_json IS NOT NULL AND r.retorno_checklist_json NOT IN ('', 'null', '{}')) AS tiene_chk_retorno`;
+        columnasLivianas.set(tdb, sel);
+        return sel;
+    }
+
+    // ── GET /seguridad/unidades — Listar registros (?ligero=1: sin firmas ni checklist) ────────────────
     router.get('/seguridad/unidades', async (req, res) => {
         try {
             const tdb = getDb(req);
             const limitNum = req.query.limit ? parseInt(req.query.limit, 10) : 250;
             const estadoFilter = req.query.estado || null;
             const fechaFilter = req.query.fecha || null;
+            const ligero = req.query.ligero === '1';
 
-            let sql = `SELECT r.* FROM seg_unidades_registros r`;
+            let sql = `${ligero ? await selectLiviano(tdb) : 'SELECT r.*'} FROM seg_unidades_registros r`;
             const params = [];
             const wheres = [];
 
@@ -256,6 +274,25 @@ module.exports = (db, logAudit) => {
             res.json(rows);
         } catch(err) {
             console.error('[Seguridad GET /unidades] Error:', err);
+            res.status(500).json({ error: err.message });
+        }
+    });
+
+    // ── GET /seguridad/unidades/:id — Expediente completo (con firmas y checklist) ──
+    router.get('/seguridad/unidades/:id', async (req, res) => {
+        try {
+            const tdb = getDb(req);
+            const [rows] = await tdb.promise().query('SELECT * FROM seg_unidades_registros WHERE id = ? LIMIT 1', [req.params.id]);
+            const r = rows && rows[0];
+            if (!r) return res.status(404).json({ error: 'Expediente no encontrado' });
+            const [fotos] = await tdb.promise().query('SELECT id, registro_id, tipo, url, orden FROM seg_unidades_fotos WHERE registro_id = ? ORDER BY orden ASC', [r.id]);
+            r.fotos = fotos || [];
+            for (const k of ['salida_template_json', 'salida_checklist_json', 'retorno_template_json', 'retorno_checklist_json']) {
+                try { r[k] = r[k] ? JSON.parse(r[k]) : null; } catch (e) { /* queda como texto */ }
+            }
+            res.json(r);
+        } catch (err) {
+            console.error('[Seguridad GET /unidades/:id] Error:', err);
             res.status(500).json({ error: err.message });
         }
     });
@@ -322,18 +359,8 @@ module.exports = (db, logAudit) => {
                 });
             }
 
-            // 2b. Validar que el conductor no tenga otra salida EN RUTA, aunque sea con otra placa
-            const cleanCond = (conductor || '').trim().toUpperCase();
-            const [condRows] = await pDb.query(
-                "SELECT id, placa_tracto, salida_fecha, salida_hora FROM seg_unidades_registros WHERE estado = 'en_ruta' AND UPPER(TRIM(conductor)) = ? LIMIT 1",
-                [cleanCond]
-            );
-            if (condRows && condRows.length > 0) {
-                const dupC = condRows[0];
-                return res.status(400).json({
-                    error: `El conductor ${cleanCond} ya tiene una salida EN RUTA con el tracto ${dupC.placa_tracto} (Folio: ${dupC.id}, Salida: ${dupC.salida_fecha || ''} ${dupC.salida_hora || ''}). Debe registrarse su retorno antes de iniciar una nueva salida.`
-                });
-            }
+            // El conductor y la carreta no bloquean la salida: un conductor puede salir con otra unidad aunque su viaje anterior
+            // siga abierto, y un tracto puede volver con otra carreta. Solo el tracto no puede tener dos salidas abiertas.
 
             // 3. Generar ID secuencial: CHECK-YYYY-NNNN
             const year = new Date().getFullYear();

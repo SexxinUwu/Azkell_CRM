@@ -7,7 +7,7 @@ import { useToast } from '../../core/ui/Toast';
 import { api, errorMessage } from '../../core/api/client';
 import { useAuth } from '../../core/auth/AuthProvider';
 import { haptic } from '../../core/lib/haptics';
-import { useEmpresasStats, useRecursos, useRegistros, type Registro, type TipoSalida } from './garitaBase';
+import { useEmpresasStats, useRecursos, useRegistroCompleto, useRegistros, type Registro, type TipoSalida } from './garitaBase';
 import { GaritaEmpresas } from './GaritaEmpresas';
 import { GaritaLista } from './GaritaLista';
 import { GaritaDestino, GaritaSalida } from './GaritaSalida';
@@ -37,7 +37,10 @@ export function SegUnidadesPage() {
   const puedeCrear = can('seguridad_unidades.crear', 'seguridad_unidades.crear');
   const puedeEliminar = can('seguridad_unidades.eliminar', 'seguridad_unidades.eliminar');
   const refrescar = () => qc.invalidateQueries({ queryKey: ['personas'] });
-  const abierto = (lista.data ?? []).find(r => r.id === abiertoId) ?? null;
+  // La lista es liviana: al abrir un expediente se completa con sus firmas y su checklist
+  const completo = useRegistroCompleto(abiertoId, empresa);
+  const liviano = (lista.data ?? []).find(r => r.id === abiertoId) ?? null;
+  const abierto = liviano ? { ...liviano, ...(completo.data?.id === liviano.id ? completo.data : {}) } : null;
   // Cifras reales del servidor (la lista solo descarga los registros más recientes)
   const statsQ = useEmpresasStats(empresa);
   const stats = empresa === 'TODAS' ? statsQ.data?.global : statsQ.data?.empresas.find(e => e.empresa === empresa);

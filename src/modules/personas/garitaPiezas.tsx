@@ -11,7 +11,7 @@ import { compartirPDF } from '../../core/lib/pdf';
 import { VisorFotos } from '../../core/ui/VisorFotos';
 import { abrirActaParaImprimir, cargarFlotaDocs, docsDeVehiculos, fotosParaActa, htmlActaGarita, nombreArchivoActa, pdfBlobDeActa, type DocsVehiculo, type FaseActa, type RegistroActa } from './garitaActa';
 import { ChecklistGarita, FotosEvidencia, useTemplateGarita, type CatChk, type ValoresChk } from './garitaComponentes';
-import type { FotoReg, Registro, TipoSalida } from './garitaBase';
+import { obtenerRegistro, type FotoReg, type Registro, type TipoSalida } from './garitaBase';
 
 // ── Documentos (SOAT y revisión técnica), solo informativos ──
 export function useDocsPlaca(placa?: string | null) {
@@ -165,7 +165,8 @@ export function useActaGarita() {
   const [generando, setGenerando] = useState<string | null>(null);
 
   async function armar(r: Registro, fase: FaseActa) {
-    const rec = r as unknown as RegistroActa;
+    // La lista no trae firmas ni checklist: el acta se arma con el expediente completo
+    const rec = { ...r, ...(await obtenerRegistro(r.id)) } as unknown as RegistroActa;
     const flota = await cargarFlotaDocs();
     const [docT, docC, fotos] = await Promise.all([
       docsDeVehiculos(flota, rec.placa_tracto),
