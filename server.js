@@ -183,6 +183,11 @@ app.use(cors({
         if (ALLOWED_ORIGINS.includes(origin) || origin.includes('azkell.com') || origin.includes('sslip.io')) {
             return cb(null, true);
         }
+
+        // Desarrollo: subdominio de empresa en local (p. ej. http://marsisa.localhost:5173)
+        if (process.env.NODE_ENV !== 'production' && /^http:\/\/[a-z0-9-]+\.localhost:5173$/.test(origin)) {
+            return cb(null, true);
+        }
         
         // Si hay una APP_URL definida y el origin coincide, lo permitimos
         if (process.env.APP_URL && origin.startsWith(process.env.APP_URL)) {
