@@ -1004,9 +1004,9 @@ module.exports = function (db, broadcast, logAudit) {
                     i.placa,
                     i.km_vehiculo as km,
                     d.posicion,
-                    d.marca,
-                    d.medida,
-                    d.modelo,
+                    COALESCE(hv.marca, d.marca) AS marca,
+                    COALESCE(hv.medida, d.medida) AS medida,
+                    COALESCE(hv.modelo, d.modelo) AS modelo,
                     d.r1,
                     d.r2,
                     d.r3,
@@ -1036,6 +1036,7 @@ module.exports = function (db, broadcast, logAudit) {
                     ) i2 ON i1.placa = i2.placa AND i1.fecha_inspeccion = i2.max_fecha
                 ) i
                 INNER JOIN neumaticos_inspecciones_det d ON d.id_inspeccion = i.id_inspeccion
+                LEFT JOIN neumaticos_hoja_vida hv ON hv.id_neumatico = d.id_neumatico
                 LEFT JOIN placas p ON p.placa = i.placa
                 WHERE 1=1
             `;
@@ -1072,9 +1073,9 @@ module.exports = function (db, broadcast, logAudit) {
                     i.placa,
                     i.km_vehiculo as km,
                     d.posicion,
-                    d.marca,
-                    d.medida,
-                    d.modelo,
+                    COALESCE(hv.marca, d.marca) AS marca,
+                    COALESCE(hv.medida, d.medida) AS medida,
+                    COALESCE(hv.modelo, d.modelo) AS modelo,
                     d.r1,
                     d.r2,
                     d.r3,
@@ -1110,6 +1111,7 @@ module.exports = function (db, broadcast, logAudit) {
                     ) i2 ON i1.placa = i2.placa AND i1.fecha_inspeccion = i2.max_fecha
                 ) i
                 INNER JOIN neumaticos_inspecciones_det d ON d.id_inspeccion = i.id_inspeccion
+                LEFT JOIN neumaticos_hoja_vida hv ON hv.id_neumatico = d.id_neumatico
                 LEFT JOIN placas p ON p.placa = i.placa
                 WHERE (d.alerta_cambio = 1 OR d.remanente_promedio < ${MM_CRITICO})
             `;
