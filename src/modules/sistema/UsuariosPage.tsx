@@ -4,9 +4,8 @@ import { Plus, SearchX, Trash2 } from 'lucide-react';
 import { Button, PageLoader } from '../../core/ui/Button';
 import { EmptyState, Notice, Page, PageHeader } from '../../core/ui/Display';
 import { Field, PasswordInput, SearchField, TextInput } from '../../core/ui/Field';
-import { ChoiceChips } from '../../core/ui/Chips';
 import { useAuth } from '../../core/auth/AuthProvider';
-import { SISTEMAS } from '../../core/auth/permisos';
+import { ADMIN, SISTEMAS } from '../../core/auth/permisos';
 import { haptic } from '../../core/lib/haptics';
 import { ConfirmSheet, Sheet } from '../../core/ui/Sheet';
 import { useToast } from '../../core/ui/Toast';
@@ -15,6 +14,7 @@ import { SegmentedControl } from '../../core/ui/SegmentedControl';
 import { RolesPanel } from './RolesPanel';
 import { AccesosPanel } from './AccesosPanel';
 import { UsuarioFila } from './UsuarioFila';
+import { SelectorRol } from './rolesUi';
 import './sistema.css';
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
@@ -105,10 +105,13 @@ export function UsuariosPage() {
   const puedeCrear = can('usuarios.crear', SISTEMAS);
   const puedeEditar = can('usuarios.editar', SISTEMAS);
   const puedeEliminar = can('usuarios.eliminar', SISTEMAS);
+  const puedeAdmin = can(ADMIN);
   const { data, isLoading, isError, error } = useUsuarios();
   const { data: roles = [] } = useRoles();
 
   const [tab, setTab]             = useState<typeof TABS[number]>('Usuarios');
+  const [rolAbierto, setRolAbierto] = useState(false);
+  const ocultarCabecera = tab === 'Roles' && rolAbierto;
   const [busqueda, setBusqueda]   = useState('');
   const [form, setForm]           = useState<FormUsuario>(FORM_VACIO);
   const [editando, setEditando]   = useState<Usuario | null>(null);
@@ -271,7 +274,7 @@ export function UsuariosPage() {
 
   return (
     <Page>
-      <PageHeader
+      {!ocultarCabecera && <PageHeader
         eyebrow="Sistema"
         title="Usuarios y roles"
         subtitle={lista.length > 0 ? `${lista.length} usuarios · ${activos} activos · ${admins} admins` : undefined}
@@ -282,14 +285,14 @@ export function UsuariosPage() {
             </Button>
           ) : undefined
         }
-      />
+      />}
 
       {isError && <Notice tone="error">{errorMessage(error)}</Notice>}
 
-      <div className="sis-tabs">
+      {!ocultarCabecera && <div className="sis-tabs">
         <SegmentedControl<typeof TABS[number]> label="Sección" block value={tab} onChange={setTab}
           options={[{ value: 'Usuarios', label: `Usuarios · ${lista.length}` }, { value: 'Roles', label: `Roles · ${roles.length}` }, { value: 'Accesos', label: 'Accesos' }]} />
-      </div>
+      </div>}
 
       {isLoading ? <PageLoader /> : (
         <>
@@ -331,7 +334,7 @@ export function UsuariosPage() {
             </div>
           )}
 
-          {tab === 'Roles' && <RolesPanel roles={roles} canEdit={puedeEditar} />}
+          {tab === 'Roles' && <RolesPanel roles={roles} usuarios={lista} canEdit={puedeEditar} puedeAdmin={puedeAdmin} onPantallaCompleta={setRolAbierto} />}
           {tab === 'Accesos' && <AccesosPanel usuarios={lista} roles={roles} />}
         </>
       )}
@@ -391,11 +394,8 @@ export function UsuariosPage() {
                 placeholder={editando ? 'Sin cambios' : 'Mínimo 8 caracteres'} />
             )}
           </Field>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--s-2)' }}>
-          </div>
           <Field label="Rol" error={errs.rol}>
-            {() => <ChoiceChips label="Rol" value={form.rol_id} onChange={v => setForm(f => ({ ...f, rol_id: v }))}
-              options={roles.map(r => ({ value: String(r.id), label: r.nombre }))} />}
+            {() => <SelectorRol roles={roles} value={form.rol_id} onChange={v => setForm(f => ({ ...f, rol_id: v }))} />}
           </Field>
           <Field label="Estado">
             {() => <SegmentedControl label="Estado" block value={form.estado} onChange={v => setForm(f => ({ ...f, estado: v }))}
