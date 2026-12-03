@@ -14,6 +14,25 @@ const {
 } = require('../services/catalogos_neumaticos');
 // Semáforo único de neumáticos: crítico con menos de 3 mm (3 a 6 ámbar, más de 6 verde)
 const MM_CRITICO = 3;
+
+/**
+ * Siguiente número de inspección libre del año: NEU-AAAA-#### (el mayor de 4 cifras + 1).
+ * MySQL devuelve el MAX como texto: se convierte a número, si no "0893" + 1 da "08931" y los números crecen pegados.
+ */
+async function siguienteIdInspeccion(tdb, anio) {
+    const [[ult]] = await tdb.query(
+        "SELECT COALESCE(MAX(CAST(SUBSTRING(id_inspeccion, 10) AS UNSIGNED)), 0) AS n FROM neumaticos_inspecciones WHERE id_inspeccion REGEXP ?",
+        [`^NEU-${anio}-[0-9]{4}$`]
+    );
+    let n = Number(ult && ult.n) || 0;
+    for (let vuelta = 0; vuelta < 1000; vuelta++) {
+        n += 1;
+        const id = `NEU-${anio}-${String(n).padStart(4, '0')}`;
+        const [ocupado] = await tdb.query('SELECT 1 FROM neumaticos_inspecciones WHERE id_inspeccion = ? LIMIT 1', [id]);
+        if (!ocupado.length) return id;
+    }
+    throw new Error('No se encontró un número de inspección libre');
+}
 module.exports = function (db, broadcast, logAudit) {
     const router = express.Router();
 
@@ -349,19 +368,7 @@ module.exports = function (db, broadcast, logAudit) {
             const anioActual = new Date(fecha_inspeccion || Date.now()).getFullYear() || 2026;
             let id_inspeccion = '';
             // Se vuelve a pedir si otro envío (doble toque, reintento del celular) tomó el mismo número entre medio
-            const nuevoNumero = async () => {
-                const [[ult]] = await tdb.query(
-                    "SELECT COALESCE(MAX(CAST(SUBSTRING(id_inspeccion, 10) AS UNSIGNED)), 0) AS n FROM neumaticos_inspecciones WHERE id_inspeccion REGEXP ?",
-                    [`^NEU-${anioActual}-[0-9]{4}$`]
-                );
-                let n = (ult && ult.n) || 0;
-                do {
-                    n += 1;
-                    id_inspeccion = `NEU-${anioActual}-${String(n).padStart(4, '0')}`;
-                    const [ocupado] = await tdb.query("SELECT 1 FROM neumaticos_inspecciones WHERE id_inspeccion = ? LIMIT 1", [id_inspeccion]);
-                    if (!ocupado.length) break;
-                } while (n < 99999);
-            };
+            const nuevoNumero = async () => { id_inspeccion = await siguienteIdInspeccion(tdb, anioActual); };
             await nuevoNumero();
 
             // Calcular fecha próxima
@@ -1354,8 +1361,8 @@ module.exports = function (db, broadcast, logAudit) {
                 if (!placa || items.length === 0) continue;
 
                 const anioActual = new Date(fecha_inspeccion || Date.now()).getFullYear() || 2026;
-                const rand = Math.floor(1000 + Math.random() * 9000);
-                const id_inspeccion = insp.id_inspeccion || `NEU-${anioActual}-${rand}`;
+                // Sin número propio, toma el correlativo (antes era un número al azar que podía pisar una inspección real)
+                const id_inspeccion = insp.id_inspeccion || await siguienteIdInspeccion(tdb, anioActual);
 
                 let fechaProxima = null;
                 try {
