@@ -9,6 +9,7 @@
 
 const USUARIO = 'Carga inicial desde inspección';
 const REPUESTO = ['R', 'R1'];
+const SIN_DATO = ['SIN DATO', '-', 'N/A', 'NA', 'S/D'];
 
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
@@ -44,6 +45,20 @@ async function asegurarLlantasProvisionales(conn, { placa, fecha, km, idInspecci
             [placaMay, nombres]);
         if (abierta.length) {
             if (rem > 0) await conn.query('UPDATE neumaticos_hoja_vida SET remanente_actual = ? WHERE id_neumatico = ?', [rem, abierta[0].id_neumatico]);
+            // Marca, modelo o medida que la llanta no tenía (vacío o "SIN DATO") se completan con lo que trae la inspección;
+            // un dato que ya está puesto nunca se reemplaza
+            const dato = v => { const t = String(v || '').trim().toUpperCase(); return t && !SIN_DATO.includes(t) ? t : null; };
+            const [marca, modelo, medida] = [dato(it.marca), dato(it.modelo), dato(it.medida)];
+            if (marca || modelo || medida) {
+                const vacio = col => `(COALESCE(TRIM(${col}), '') = '' OR UPPER(TRIM(${col})) IN (${SIN_DATO.map(() => '?').join(', ')}))`;
+                await conn.query(
+                    `UPDATE neumaticos_hoja_vida SET
+                       marca  = IF(? IS NOT NULL AND ${vacio('marca')},  ?, marca),
+                       modelo = IF(? IS NOT NULL AND ${vacio('modelo')}, ?, modelo),
+                       medida = IF(? IS NOT NULL AND ${vacio('medida')}, ?, medida)
+                     WHERE id_neumatico = ?`,
+                    [marca, ...SIN_DATO, marca, modelo, ...SIN_DATO, modelo, medida, ...SIN_DATO, medida, abierta[0].id_neumatico]);
+            }
             resultado.actualizadas += 1;
             continue;
         }
