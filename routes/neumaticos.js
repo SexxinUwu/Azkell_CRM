@@ -16,6 +16,26 @@ const {
 // Semáforo único de neumáticos: crítico con menos de 3 mm (3 a 6 ámbar, más de 6 verde)
 const MM_CRITICO = 3;
 
+// Una inspección igual (misma placa, misma fecha y mismas llantas con las mismas medidas) guardada en los últimos minutos
+// es un doble toque en "Guardar": se devuelve la que ya existe en lugar de crear otra.
+const MINUTOS_DOBLE_GUARDADO = 10;
+const huellaLlantas = (filas) => filas
+    .map(f => [String(f.posicion || '').toUpperCase(), String(f.marca || '').toUpperCase(), String(f.modelo || '').toUpperCase(),
+        parseInt(f.r1 || 0, 10), parseInt(f.r2 || 0, 10), parseInt(f.r3 || 0, 10)].join('|'))
+    .sort().join(';');
+async function inspeccionRecienteIgual(tdb, placa, fecha, items) {
+    const [recientes] = await tdb.query(
+        `SELECT id_inspeccion FROM neumaticos_inspecciones
+         WHERE placa = ? AND fecha_inspeccion = ? AND created_at >= NOW() - INTERVAL ${MINUTOS_DOBLE_GUARDADO} MINUTE
+         ORDER BY created_at DESC LIMIT 3`, [placa, fecha]);
+    const buscada = huellaLlantas(items);
+    for (const r of recientes) {
+        const [det] = await tdb.query('SELECT posicion, marca, modelo, r1, r2, r3 FROM neumaticos_inspecciones_det WHERE id_inspeccion = ?', [r.id_inspeccion]);
+        if (huellaLlantas(det) === buscada) return r.id_inspeccion;
+    }
+    return null;
+}
+
 /**
  * Siguiente número de inspección libre del año: NEU-AAAA-#### (el mayor de 4 cifras + 1).
  * MySQL devuelve el MAX como texto: se convierte a número, si no "0893" + 1 da "08931" y los números crecen pegados.
@@ -368,6 +388,11 @@ module.exports = function (db, broadcast, logAudit) {
 
             // ID correlativo (Ej: NEU-2026-0890): el mayor número ya usado ese año + 1. Solo cuentan los NEU-AAAA-#### (las inspecciones
             // importadas del Excel traen números propios y no deben alterar la secuencia). Nunca se inventa un número al azar.
+            const yaGuardada = await inspeccionRecienteIgual(tdb, placa, fecha_inspeccion, items);
+            if (yaGuardada) {
+                return res.json({ ok: true, duplicada: true, id_inspeccion: yaGuardada, message: `Esta inspección ya estaba guardada como ${yaGuardada}` });
+            }
+
             const anioActual = new Date(fecha_inspeccion || Date.now()).getFullYear() || 2026;
             let id_inspeccion = '';
             // Se vuelve a pedir si otro envío (doble toque, reintento del celular) tomó el mismo número entre medio
