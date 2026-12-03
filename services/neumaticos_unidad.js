@@ -11,6 +11,22 @@ function normalizarPosicion(valor) {
 }
 
 /**
+ * Nombra los repuestos de una inspección como R1, R2…: un "R" suelto pasa al primer Rn libre.
+ * Así una unidad con dos repuestos nunca guarda dos llantas en la misma posición. Cambia `items` en su lugar.
+ */
+function numerarRepuestos(items) {
+    const usadas = new Set(items.map(it => String(it.posicion ?? '').trim().toUpperCase()));
+    let n = 1;
+    for (const it of items) {
+        if (String(it.posicion ?? '').trim().toUpperCase() !== 'R') continue;
+        while (usadas.has(`R${n}`)) n += 1;
+        it.posicion = `R${n}`;
+        usadas.add(it.posicion);
+    }
+    return items;
+}
+
+/**
  * Decide, por posición, de dónde sale la llanta.
  * @param {object} args
  * @param {string|null} args.fechaInspeccion  fecha yyyy-mm-dd de la última inspección (null si no hay)
@@ -50,4 +66,4 @@ function armarPosicionesUnidad({ fechaInspeccion, detalleInspeccion, instalacion
     return salida;
 }
 
-module.exports = { normalizarPosicion, armarPosicionesUnidad };
+module.exports = { normalizarPosicion, numerarRepuestos, armarPosicionesUnidad };
