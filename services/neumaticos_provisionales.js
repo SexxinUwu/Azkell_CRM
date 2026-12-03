@@ -4,9 +4,11 @@
 // código de fuego (se le asigna después desde Neumáticos). Así la lista de Neumáticos siempre muestra todo lo que está instalado.
 //
 // Si la posición ya tiene una llanta instalada (provisional o con código), no se crea otra: solo se actualiza su remanente.
+// El repuesto cuenta como la misma posición se llame "R" o "R1".
 // Debe correr dentro de la transacción de quien llama (conn = conexión o pool con .query que devuelve [filas]).
 
 const USUARIO = 'Carga inicial desde inspección';
+const REPUESTO = ['R', 'R1'];
 
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
@@ -35,9 +37,11 @@ async function asegurarLlantasProvisionales(conn, { placa, fecha, km, idInspecci
         if (!posicion) continue;
         const rem = num(it.remanente);
 
+        // "R" y "R1" son el mismo repuesto: buscarlo con cualquiera de los dos nombres para no crear un duplicado
+        const nombres = REPUESTO.includes(posicion) ? REPUESTO : [posicion];
         const [abierta] = await conn.query(
-            'SELECT id_neumatico FROM neumaticos_instalaciones WHERE placa = ? AND posicion = ? AND fecha_out IS NULL LIMIT 1',
-            [placaMay, posicion]);
+            'SELECT id_neumatico FROM neumaticos_instalaciones WHERE placa = ? AND posicion IN (?) AND fecha_out IS NULL LIMIT 1',
+            [placaMay, nombres]);
         if (abierta.length) {
             if (rem > 0) await conn.query('UPDATE neumaticos_hoja_vida SET remanente_actual = ? WHERE id_neumatico = ?', [rem, abierta[0].id_neumatico]);
             resultado.actualizadas += 1;
