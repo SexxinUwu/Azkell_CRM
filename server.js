@@ -2648,12 +2648,7 @@ function tokenDeSesion(req) {
 // Registra en log_auditoria toda mutación (POST/PUT/PATCH/DELETE) con firma HMAC.
 // Se ejecuta DESPUÉS de verifyToken para tener req.user disponible.
 const AUDIT_SKIP_PATHS = ['/login', '/logout', '/2fa', '/ping', '/version', '/eventos', '/tv'];
-function _auditFirma(campos) {
-    return crypto
-        .createHmac('sha256', process.env.JWT_SECRET || 'audit')
-        .update(Object.values(campos).join('|'))
-        .digest('hex');
-}
+const _auditFirma = require('./services/log_auditoria').firmar;
 // Lecturas que también se registran porque exponen documentos o la propia auditoría: PDF, impresiones, archivos, exportaciones.
 const LECTURAS_AUDITADAS = /(^|\/)(ot-)?pdf(\/|$)|\/imprimir\/|\/archivo\/[^/]+\/ver$|\/exportar(\/|$)|^\/log-auditoria|^\/audit\/anulaciones/;
 // Antes de modificar o borrar estos registros se guarda cómo estaban (para mostrar «qué cambió» en Auditoría).

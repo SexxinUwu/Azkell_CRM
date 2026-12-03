@@ -2492,6 +2492,14 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 });
             });
 
+            // El enlace de aprobación por WhatsApp de esta orden ya no sirve: la decisión se tomó en el sistema
+            if (esAprob || esRech) {
+                tdb.query(
+                    `UPDATE oc_approval_tokens t JOIN ordenes_compra oc ON oc.id = t.orden_compra_id
+                     SET t.estado = ?, t.usado_en = NOW() WHERE oc.codigo = ? AND t.estado = 'PENDIENTE'`,
+                    [esAprob ? 'APROBADO' : 'RECHAZADO', id], (eTok) => { if (eTok) console.warn('[OC] cerrar enlace de WhatsApp:', eTok.message); });
+            }
+
             // Aviso en el teléfono a Tesorería cuando la orden queda aprobada (monto y cuenta)
             if (esAprob) eventosNotif.avisarOcPagar(tdb, id);
             // Orden de servicio con OT: al aprobarse se asigna sola a esa OT (su costo suma en la OT)
