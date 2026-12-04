@@ -1,6 +1,16 @@
 // Vista de auditoría para personas: convierte el registro firmado (log_auditoria, una fila por petición que modifica datos
 // o lee algo sensible) en eventos legibles («Anuló la orden ENT-2026-00337»), sin el ruido de las consultas automáticas
-// (Wialon, fotos, etc.). Solo lectura. La fecha se guarda en UTC: aquí se entrega en ISO con «Z» y el cliente la muestra en hora de Lima.
+// (Wialon, fotos, etc.). Solo lectura. Se entrega la fecha en ISO con «Z» (UTC) y el cliente la muestra en hora de Lima.
+
+/**
+ * log_auditoria guardó la fecha en UTC hasta el 21/11/2026; desde entonces el middleware la guarda en hora de Lima (ahoraLima).
+ * No se puede corregir en la tabla (la fecha entra en la firma HMAC), así que la vista la lleva a UTC desde la primera fila en Lima
+ * de cada empresa. Las empresas creadas después del cambio tienen todo en hora de Lima (corte 0).
+ */
+const CORTE_HORA_LIMA = { azkell_tenant_marsisa: 84873, azkell_tenant_rosymarperu: 10093, azkell_tenant_yoguitransport: 945, azkell_tenant_trahesa: 2320 };
+const CORTE_SQL = `(CASE DATABASE() ${Object.entries(CORTE_HORA_LIMA).map(([b, id]) => `WHEN '${b}' THEN ${id}`).join(' ')} ELSE 0 END)`;
+/** Fecha de una fila de log_auditoria, siempre en UTC */
+const fechaUtcSql = (id = 'id', fecha = 'fecha') => `IF(${id} >= ${CORTE_SQL}, ${fecha} + INTERVAL 5 HOUR, ${fecha})`;
 
 /** Peticiones automáticas o de apoyo que no son decisiones de una persona */
 const RUIDO_REGEX = '^/script/obtener|presign|wialon-telemetria|imagen-lectura|^/push|^/asistente|sincronizar-remoto|/fotos/confirmar|/notificaciones';
@@ -30,7 +40,7 @@ const SEGMENTO_SQL = "SUBSTRING_INDEX(SUBSTRING_INDEX(ev.ruta, '/', 2), '/', -1)
 /** Eventos = registro firmado sin ruido + ingresos (y accesos fallidos) de la bitácora corta */
 const C = col => `CONVERT(${col} USING utf8mb4) COLLATE utf8mb4_unicode_ci`; // las dos tablas pueden tener collations distintas
 const EVENTOS_SQL = `(
-  SELECT ${C("CONCAT('L', l.id)")} AS uid, l.id AS id, ${C("'firmado'")} AS origen, ${C("''")} AS sub, l.fecha AS ts, ${C('l.usuario')} AS usuario, ${C('l.correo')} AS correo, ${C('l.ip')} AS ip,
+  SELECT ${C("CONCAT('L', l.id)")} AS uid, l.id AS id, ${C("'firmado'")} AS origen, ${C("''")} AS sub, ${fechaUtcSql('l.id', 'l.fecha')} AS ts, ${C('l.usuario')} AS usuario, ${C('l.correo')} AS correo, ${C('l.ip')} AS ip,
          ${C('l.metodo')} AS metodo, ${C('l.ruta')} AS ruta, ${C('l.modulo')} AS modulo, ${C('l.body_resumen')} AS body_resumen, l.status_codigo AS status, ${C('l.firma_estado')} AS firma_estado,
          ${C('LEFT(l.despues, 420)')} AS despues
   FROM log_auditoria l
@@ -239,4 +249,4 @@ function cambiosEntre(antes, cuerpo) {
   return salida;
 }
 
-module.exports = { EVENTOS_SQL, CATEGORIA_SQL, SEGMENTO_SQL, ETIQUETA_MODULO, RUIDO_REGEX, describir, aIso, aObjeto, idDeRuta, cambiosEntre, motivoBloqueo };
+module.exports = { fechaUtcSql, EVENTOS_SQL, CATEGORIA_SQL, SEGMENTO_SQL, ETIQUETA_MODULO, RUIDO_REGEX, describir, aIso, aObjeto, idDeRuta, cambiosEntre, motivoBloqueo };
