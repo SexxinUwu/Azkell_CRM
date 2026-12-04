@@ -15,6 +15,10 @@
 }
 .acciones-iconos__boton:hover::after,
 .acciones-iconos__boton:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+/* El último icono suele ir pegado al borde derecho: su nombre se abre hacia la izquierda para no cortarse */
+.acciones-iconos__boton:last-child::after { left: auto; right: 0; transform: translate(0, -4px); }
+.acciones-iconos__boton:last-child:hover::after,
+.acciones-iconos__boton:last-child:focus-visible::after { transform: translate(0, 0); }
 .acciones-iconos__boton.acciones-iconos__boton--verde { color: #15803d; background: rgba(52, 199, 89, 0.16); }
 .acciones-iconos__boton.acciones-iconos__boton--azul { color: #0a64d6; background: rgba(0, 122, 255, 0.14); }
 .acciones-iconos__boton.acciones-iconos__boton--violeta { color: #6d28d9; background: rgba(124, 58, 237, 0.14); }

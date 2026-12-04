@@ -2,7 +2,7 @@ import './NeumaticosListado.css';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Disc3, SearchX, Settings, Truck, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, Ban, ChevronRight, ClipboardCheck, Disc3, FileText, Flame, Recycle, SearchX, Settings, Trash2, Truck, Undo2 } from 'lucide-react';
 import { api, errorMessage } from '../../core/api/client';
 import { exportarExcel } from '../../core/lib/excel';
 import { formatMoneda } from '../../core/lib/format';
@@ -21,13 +21,18 @@ import { ADMIN } from '../../core/auth/permisos';
 import { CorregirEnvioSheet } from './ntl-corregir-envio-sheet';
 import { AltaUnidadNuevaSheet } from './NeumaticosAltaUnidad';
 import { DespacharReformadoraSheet, GenerarOrdenReencaucheSheet } from './NeumaticosReencauche';
+import { DespacharEvaluacionSheet, ResultadoEvaluacionSheet } from './ntl-evaluacion';
 import { AsignacionesPendientes } from './ntl-asignaciones-pendientes';
+import { AccionesCabecera, type AccionCabecera } from '../../core/ui/AccionesCabecera';
+import { FlujoNeumaticos } from './ntl-flujo';
+import { AccionLoteSheet, type AccionLote } from './ntl-accion-lote';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 // Listado de neumáticos: GET /api/neumaticos/listado (contrato en routes/neumaticos-ciclo.js).
 // Cada fila abre la ficha de la llanta (ruta mantenimiento/neumaticos-ficha/:codigo).
 
 /** Claves de situación que devuelve el servidor (conteos) */
-type Clave = 'activo' | 'disponible' | 'en_actividad' | 'enviar_reforma' | 'en_reformadora' | 'esperando_descarte' | 'desactivacion' | 'sin_codigo' | 'provisional';
+type Clave = 'activo' | 'disponible' | 'en_actividad' | 'enviar_reforma' | 'en_evaluacion' | 'en_reformadora' | 'esperando_descarte' | 'desactivacion' | 'sin_codigo' | 'provisional';
 type Filtro = 'TODOS' | Clave;
 
 export interface LlantaListado {
@@ -44,6 +49,9 @@ export interface LlantaListado {
   moneda_compra?: string;         // moneda de la orden de compra (PEN o USD): el costo se muestra en esa moneda
   orden_compra?: string | null;   // OC de la recepción que dio de alta la llanta (si es de recepción)
   situacion: string;              // texto legible (ver TONO_SITUACION)
+  clave?: Clave;                  // situación (sin_codigo, disponible, …): el filtro por etapa se aplica aquí, sin volver al servidor
+  /** En evaluación en la reformadora (sin orden): en_evaluacion, o apta esperando su orden */
+  evaluacion?: { estado: 'en_evaluacion' | 'apta'; proveedor: string; proveedor_id: string | null; guia: string; fecha: string | null } | null;
 }
 
 export interface RespuestaListado {
@@ -53,20 +61,6 @@ export interface RespuestaListado {
   data: LlantaListado[];
 }
 
-// Chips de filtro: "Todos" no lleva conteo (el servidor no envía el total)
-const CHIPS: { clave: Filtro; etiqueta: string }[] = [
-  { clave: 'TODOS', etiqueta: 'Todos' },
-  { clave: 'activo', etiqueta: 'Activo' },
-  { clave: 'sin_codigo', etiqueta: 'Sin código de fuego' },
-  { clave: 'provisional', etiqueta: 'Código provisional' },
-  { clave: 'disponible', etiqueta: 'Disponible' },
-  { clave: 'en_actividad', etiqueta: 'En actividad' },
-  { clave: 'enviar_reforma', etiqueta: 'Enviar para reforma' },
-  { clave: 'en_reformadora', etiqueta: 'En la reformadora' },
-  { clave: 'esperando_descarte', etiqueta: 'Esperando descarte' },
-  { clave: 'desactivacion', etiqueta: 'Desactivación' },
-];
-
 type Tono = 'verde' | 'azul' | 'ambar' | 'acento' | 'rojo' | 'violeta' | 'gris';
 
 // Color pastel de la situación (mismo criterio que pago.css: fondo tintado y texto oscuro del mismo tono)
@@ -74,6 +68,8 @@ const TONO_SITUACION: Record<string, Tono> = {
   'Disponible': 'verde',
   'En actividad': 'azul',
   'Enviar para reforma': 'ambar',
+  'En evaluación': 'ambar',
+  'Apta · sin orden': 'verde',
   'En la reformadora': 'acento',
   'Esperando descarte': 'rojo',
   'Desactivación': 'gris',
@@ -106,6 +102,23 @@ function anchoDe(d: DefColumna, filas: LlantaListado[]): number {
 
 const SIN_CODIGO = 'Sin código de fuego';
 const PROVISIONAL = 'Código provisional';
+
+// Movimientos por lote que ya existen en el servidor (routes/neumaticos-ciclo.js, sección 5b)
+const LOTE_REFORMA: AccionLote = {
+  titulo: 'Enviar a reforma', ruta: '/neumaticos/marcar-reforma', boton: 'Enviar a reforma',
+  texto: 'Pasan al Retén (1146) como «Enviar para reforma», listas para su orden de reencauche. Las que ya tienen 3 reencauches (R3) no se pueden enviar.',
+  hecho: n => `${n} ${n === 1 ? 'llanta enviada' : 'llantas enviadas'} a reforma`,
+};
+const LOTE_DESCARTE: AccionLote = {
+  titulo: 'Enviar a descarte', ruta: '/neumaticos/marcar-descarte', boton: 'Enviar a descarte', peligro: true, pideMotivo: true,
+  texto: 'Pasan al Retén (1146) como «Esperando descarte». Mientras sigan ahí, un administrador puede corregir el envío.',
+  hecho: n => `${n} ${n === 1 ? 'llanta enviada' : 'llantas enviadas'} a descarte`,
+};
+const LOTE_DESACTIVAR: AccionLote = {
+  titulo: 'Desactivar llantas', ruta: '/neumaticos/desactivar', boton: 'Desactivar', peligro: true, pideMotivo: true,
+  texto: 'Pasan a Scrap (1148) y salen del ciclo de vida para siempre: no se pueden volver a instalar ni reencauchar.',
+  hecho: n => `${n} ${n === 1 ? 'llanta desactivada' : 'llantas desactivadas'}`,
+};
 
 interface ConfigCodigo {
   ok?: boolean;
@@ -191,17 +204,33 @@ function ConfigCodigoSheet({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
-function useListado(filtro: Filtro, q: string) {
+// Se pide el listado completo una vez (por búsqueda) y la etapa se filtra en el navegador: cambiar de etapa es inmediato
+function useListado(q: string) {
   return useQuery<RespuestaListado>({
-    queryKey: ['mant', 'neumaticos', 'listado', filtro, q],
+    queryKey: ['mant', 'neumaticos', 'listado', 'TODOS', q],
     queryFn: async () => {
-      const r = await api<RespuestaListado>('/neumaticos/listado', { query: { estado: filtro, q } });
+      const r = await api<RespuestaListado>('/neumaticos/listado', { query: { estado: 'TODOS', q } });
       if (r.ok === false) throw new Error(r.error ?? 'No se pudo cargar el listado de neumáticos');
       return r;
     },
     placeholderData: keepPreviousData,
     staleTime: 15_000,
   });
+}
+
+// Pintado gradual: las primeras filas salen al instante y el resto en tandas en los cuadros siguientes,
+// así cambiar de etapa no se congela aunque la lista tenga cientos de llantas
+const PRIMERA_TANDA = 60;
+const TANDA = 150;
+function usePintadoGradual<T>(lista: T[]): T[] {
+  const [tope, setTope] = useState(PRIMERA_TANDA);
+  useEffect(() => { setTope(PRIMERA_TANDA); }, [lista]);
+  useEffect(() => {
+    if (tope >= lista.length) return;
+    const id = requestAnimationFrame(() => setTope(t => t + TANDA));
+    return () => cancelAnimationFrame(id);
+  }, [tope, lista.length]);
+  return tope >= lista.length ? lista : lista.slice(0, tope);
 }
 
 const gastosTexto = (v: number | '', moneda?: string) => (v === '' ? '—' : formatMoneda(v, moneda));
@@ -323,6 +352,8 @@ export function NeumaticosListado() {
   const [fOrden, setFOrden] = useState('');
   const [orden, setOrden] = useState<{ campo: string; dir: 'asc' | 'desc' } | null>(null);
   const [despachoAbierto, setDespachoAbierto] = useState(false);
+  const [evalAbierta, setEvalAbierta] = useState(false);
+  const [resultadoAbierto, setResultadoAbierto] = useState(false);
   const [altaAbierta, setAltaAbierta] = useState(false);
   const { can, permissions } = useAuth();
   // Corregir un envío equivocado a reforma o descarte: solo administradores
@@ -330,6 +361,9 @@ export function NeumaticosListado() {
   const [corrigiendo, setCorrigiendo] = useState<{ codigo: string; situacion: string } | null>(null);
   const puedeReforma = can('neumaticos.reencauche.crear');
   const puedeAlta = can('neumaticos.mover.crear');
+  const puedeBaja = can('neumaticos.baja.crear');
+  const [lote, setLote] = useState<AccionLote | null>(null);
+  const quieto = useReducedMotion();
   const qc = useQueryClient();
   const toast = useToast();
 
@@ -341,8 +375,13 @@ export function NeumaticosListado() {
 
   // Al cambiar el filtro o la búsqueda, la selección vuelve a empezar
   useEffect(() => { setSeleccion(new Set()); }, [filtro, q, fMarca, fModelo, fMedida, fVida, fPlaca, fOrden]);
-  const { data, isLoading, isError, error } = useListado(filtro, q);
-  const todas = useMemo(() => data?.data ?? [], [data]);
+  const { data, isLoading, isError, error } = useListado(q);
+  const todas = useMemo(() => {
+    const lista = data?.data ?? [];
+    if (filtro === 'TODOS') return lista;
+    if (filtro === 'activo') return lista.filter(l => l.estado_ciclo !== 'desechado');
+    return lista.filter(l => l.clave === filtro);
+  }, [data, filtro]);
   const conteos = data?.conteos;
   const activos = [fMarca, fModelo, fMedida, fVida, fPlaca, fOrden].filter(Boolean).length;
   const hayFiltro = filtro !== 'TODOS' || q !== '' || activos > 0;
@@ -376,17 +415,90 @@ export function NeumaticosListado() {
       {orden?.campo !== d.id ? <ArrowUpDown size={12} aria-hidden /> : orden.dir === 'asc' ? <ArrowUp size={12} aria-hidden /> : <ArrowDown size={12} aria-hidden />}
     </button>
   );
+
+  // Cada etapa del flujo trae su ayuda, qué llantas se pueden elegir y sus acciones. Solo se elige donde hay algo que hacer con la selección.
+  const n = seleccion.size;
+  const etapa = ((): { ayuda: string; elegible?: (l: LlantaListado) => boolean; queElegir?: string; principal?: { label: string; icon: ReactNode; peligro?: boolean; onClick: () => void } | null; iconos: Array<AccionCabecera | false> } => {
+    switch (filtro) {
+      case 'sin_codigo':
+      case 'provisional':
+        return {
+          ayuda: 'Llantas recibidas que esperan su código de fuego.',
+          elegible: l => l.situacion === SIN_CODIGO || l.situacion === PROVISIONAL, queElegir: 'sin código',
+          principal: puedeAlta && n > 0 ? { label: `Generar código de fuego (${n})`, icon: <Flame size={16} />, onClick: () => setPreviaAbierta(true) } : null,
+          iconos: [{ label: 'Letra del código de fuego', icon: <Settings size={17} />, tono: 'azul', onClick: () => setConfigAbierta(true) }],
+        };
+      case 'disponible':
+        return {
+          ayuda: 'Listas para instalar. Elige llantas para mandarlas a reforma o a descarte sin pasar por una unidad.',
+          elegible: l => l.situacion === 'Disponible', queElegir: 'disponibles',
+          iconos: [
+            puedeReforma && { label: n ? `Enviar a reforma (${n})` : 'Enviar a reforma: elige llantas', icon: <Recycle size={17} />, tono: 'ambar', disabled: !n, onClick: () => setLote(LOTE_REFORMA) },
+            puedeBaja && { label: n ? `Enviar a descarte (${n})` : 'Enviar a descarte: elige llantas', icon: <Trash2 size={17} />, tono: 'rojo', disabled: !n, onClick: () => setLote(LOTE_DESCARTE) },
+          ],
+        };
+      case 'en_actividad':
+        return {
+          ayuda: 'Montadas en las unidades. Se instalan, rotan o retiran desde el tablero o la inspección de cada placa.',
+          iconos: [
+            { label: 'Tablero de movimientos', icon: <ArrowLeftRight size={17} />, tono: 'azul', onClick: () => navigate('/mantenimiento/neumaticos-tablero') },
+            puedeAlta && { label: 'Alta de unidad nueva', icon: <Disc3 size={17} />, tono: 'violeta', onClick: () => setAltaAbierta(true) },
+          ],
+        };
+      case 'enviar_reforma':
+        return {
+          ayuda: 'En el Retén (1146). Elige las que van a una misma reformadora y despáchalas con su guía para que las evalúe; la orden se hace después, solo por las aptas.',
+          elegible: l => l.situacion === 'Enviar para reforma', queElegir: 'para reforma',
+          principal: puedeReforma && n > 0 ? { label: `Despachar a evaluación (${n})`, icon: <Truck size={16} />, onClick: () => setEvalAbierta(true) } : null,
+          // Órdenes hechas antes de la evaluación (flujo anterior): aún se despachan con su orden aprobada
+          iconos: [puedeReforma && { label: 'Despachar con orden aprobada', icon: <FileText size={17} />, tono: 'azul', onClick: () => setDespachoAbierto(true) }],
+        };
+      case 'en_evaluacion': {
+        const sel = filas.filter(l => seleccion.has(l.codigo));
+        const selEval = sel.filter(l => l.evaluacion?.estado === 'en_evaluacion');
+        const selApta = sel.filter(l => l.evaluacion?.estado === 'apta');
+        const reformadoras = new Set(selApta.map(l => l.evaluacion?.proveedor));
+        const mezcla = selEval.length > 0 && selApta.length > 0;
+        return {
+          ayuda: mezcla ? 'Elegiste llantas en evaluación y aptas: registra el resultado o genera la orden por separado.'
+            : reformadoras.size > 1 ? 'Las aptas elegidas son de reformadoras distintas: genera una orden por reformadora.'
+            : 'En la reformadora sin orden. Registra cuáles son aptas o no aptas; con las aptas, genera la orden de reencauche.',
+          elegible: () => true, queElegir: 'en evaluación',
+          principal: !puedeReforma || mezcla ? null
+            : selEval.length ? { label: `Registrar resultado (${selEval.length})`, icon: <ClipboardCheck size={16} />, onClick: () => setResultadoAbierto(true) }
+            : selApta.length && reformadoras.size === 1 ? { label: `Generar orden de las aptas (${selApta.length})`, icon: <FileText size={16} />, onClick: () => setOrdenAbierta(true) }
+            : null,
+          iconos: [],
+        };
+      }
+      case 'en_reformadora':
+        return {
+          ayuda: 'En la reformadora con orden. El retorno (aprobada o rechazada) se registra al recepcionar la orden en Almacén › Recepción de compras.',
+          iconos: [puedeReforma && { label: 'Despachar con orden aprobada', icon: <FileText size={17} />, tono: 'azul', onClick: () => setDespachoAbierto(true) }],
+        };
+      case 'esperando_descarte':
+        return {
+          ayuda: 'En el Retén (1146) esperando su baja definitiva. Al desactivarlas pasan a Scrap (1148).',
+          elegible: l => l.situacion === 'Esperando descarte', queElegir: 'para desactivar',
+          principal: puedeBaja && n > 0 ? { label: `Desactivar (${n})`, icon: <Ban size={16} />, peligro: true, onClick: () => setLote(LOTE_DESACTIVAR) } : null,
+          iconos: [],
+        };
+      case 'desactivacion':
+        return { ayuda: 'Dadas de baja en Scrap (1148). Ya no vuelven al ciclo de vida.', iconos: [] };
+      default:
+        return { ayuda: '', iconos: [] };
+    }
+  })();
+  const pintadas = usePintadoGradual(filas);
+  const seleccionables = etapa.elegible ? filas.filter(etapa.elegible).map(l => l.codigo) : [];
+  const conCasillas = seleccionables.length > 0;
+  const todasSeleccionadas = seleccionables.length > 0 && seleccionables.every(cod => seleccion.has(cod));
   const columnas: ColumnaTabla[] = useMemo(() => [
-    { id: 'sel', titulo: '', ancho: 44, minimo: 40, alinear: 'center' as const },
+    ...(conCasillas ? [{ id: 'sel', titulo: '', ancho: 44, minimo: 40, alinear: 'center' as const }] : []),
     ...DEFINICION.map(d => ({ id: d.id, titulo: encabezado(d), ancho: anchoDe(d, filas), minimo: Math.min(d.minimo, 70), alinear: d.alinear })),
     { id: 'acciones', titulo: '', ancho: 56, minimo: 48, alinear: 'center' as const },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [filas, orden]);
-
-  // En el filtro «Enviar para reforma» la selección es para la orden de reencauche; en los demás, para el código de fuego
-  const modoReforma = filtro === 'enviar_reforma';
-  const seleccionables = filas.filter(l => modoReforma ? l.situacion === 'Enviar para reforma' : (l.situacion === SIN_CODIGO || l.situacion === PROVISIONAL)).map(l => l.codigo);
-  const todasSeleccionadas = seleccionables.length > 0 && seleccionables.every(cod => seleccion.has(cod));
+  ], [filas, orden, conCasillas]);
 
   function alternar(codigo: string) {
     setSeleccion(prev => {
@@ -424,25 +536,9 @@ export function NeumaticosListado() {
         title="Neumáticos"
         subtitle="Llantas del ciclo de vida: almacén, unidades, reencauche y descarte"
         actions={
-          <div style={{ display: 'flex', gap: 'var(--s-2)', flexWrap: 'wrap' }}>
-            {puedeReforma && (
-              <Button variant="secondary" icon={<Truck size={16} />} onClick={() => setDespachoAbierto(true)}>
-                Despachar a la reformadora
-              </Button>
-            )}
-            {puedeAlta && (
-              <Button variant="secondary" icon={<Disc3 size={16} />} onClick={() => setAltaAbierta(true)}>
-                Alta de unidad nueva
-              </Button>
-            )}
-            <Button variant="secondary" icon={<Settings size={16} />} onClick={() => setConfigAbierta(true)}>
-              Código de fuego
-            </Button>
-            <Button variant="secondary" icon={<LogoArchivo tipo="excel" />} loading={exportando}
-              disabled={filas.length === 0} onClick={exportar}>
-              Excel
-            </Button>
-          </div>
+          <AccionesCabecera etiqueta="Acciones de neumáticos" acciones={[
+            { label: exportando ? 'Exportando…' : 'Excel de lo que se ve', icon: <LogoArchivo tipo="excel" />, tono: 'verde', disabled: filas.length === 0 || exportando, onClick: exportar },
+          ]} />
         }
       />
 
@@ -450,15 +546,7 @@ export function NeumaticosListado() {
       {errorExcel && <Notice tone="error">{errorExcel}</Notice>}
       <AsignacionesPendientes />
 
-      <div className="nl-chips" role="group" aria-label="Filtrar por situación">
-        {CHIPS.map(c => (
-          <button key={c.clave} type="button" className="chip" aria-pressed={filtro === c.clave}
-            onClick={() => setFiltro(c.clave)}>
-            {c.etiqueta}
-            {c.clave !== 'TODOS' && conteos && <span className="nl-chip__n">{conteos[c.clave].toLocaleString('es-PE')}</span>}
-          </button>
-        ))}
-      </div>
+      <FlujoNeumaticos conteos={conteos} filtro={filtro} onFiltro={setFiltro} />
 
       <BarraFiltros busqueda={busqueda} onBusqueda={setBusqueda} placeholder="Código, marca, modelo, medida o placa…" activos={activos} onAbrirFiltros={() => setFiltrando(true)}>
         {!isLoading && !isError && (
@@ -474,25 +562,29 @@ export function NeumaticosListado() {
         <GrupoFiltro titulo="Orden de compra"><ListaEleccion value={fOrden} onChange={setFOrden} opciones={opcionesDe(l => l.orden_compra, 'Todas las órdenes')} /></GrupoFiltro>
       </HojaFiltros>
 
-      {filas.length > 0 && (
-        <div className="nl-barra">
-          {seleccionables.length > 0 && (
-            <Button variant="plain" onClick={alternarTodas}>
-              {todasSeleccionadas ? 'Quitar selección' : `Seleccionar ${modoReforma ? 'para reforma' : 'sin código de fuego'} (${seleccionables.length})`}
-            </Button>
-          )}
-          {seleccion.size > 0 && modoReforma && puedeReforma && (
-            <Button variant="primary" icon={<Truck size={16} />} onClick={() => setOrdenAbierta(true)}>
-              Generar orden de reencauche ({seleccion.size})
-            </Button>
-          )}
-          {seleccion.size > 0 && !modoReforma && puedeAlta && (
-            <Button variant="primary" onClick={() => setPreviaAbierta(true)}>
-              Generar código de fuego ({seleccion.size})
-            </Button>
-          )}
-        </div>
-      )}
+      {/* Barra de la etapa: qué es, cuántas hay elegidas y lo que se puede hacer aquí */}
+      <AnimatePresence mode="wait" initial={false}>
+        {(etapa.ayuda || etapa.iconos.some(Boolean)) && (
+          <motion.div key={filtro} className="nl-etapa"
+            initial={quieto ? { opacity: 0 } : { opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}>
+            <p className="nl-etapa__ayuda">{etapa.ayuda}</p>
+            <div className="nl-etapa__acciones">
+              {conCasillas && (
+                <button type="button" className="nl-etapa__elegir" onClick={alternarTodas}>
+                  {todasSeleccionadas ? 'Quitar selección' : n > 0 ? `${n === 1 ? '1 elegida' : `${n} elegidas`} · elegir ${seleccionables.length === 1 ? 'la única' : `las ${seleccionables.length}`}` : seleccionables.length === 1 ? 'Elegir la llanta' : `Elegir las ${seleccionables.length} ${etapa.queElegir ?? ''}`.trim()}
+                </button>
+              )}
+              <AccionesCabecera etiqueta="Acciones de esta etapa" acciones={etapa.iconos} />
+              {etapa.principal && (
+                <Button variant={etapa.principal.peligro ? 'danger' : 'primary'} size="sm" icon={etapa.principal.icon} onClick={etapa.principal.onClick}>
+                  {etapa.principal.label}
+                </Button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {isLoading ? (
         <PageLoader />
@@ -505,9 +597,9 @@ export function NeumaticosListado() {
         )
       ) : movil ? (
         <ul className="nl-lista" aria-label="Neumáticos">
-          {filas.map(l => (
+          {pintadas.map(l => (
             <li key={l.codigo} className="nl-lista__item" style={{ display: 'flex', alignItems: 'center', gap: 'var(--s-2)' }}>
-              <CasillaSeleccion checked={seleccion.has(l.codigo)} onChange={() => alternar(l.codigo)} label={`Seleccionar ${l.codigo}`} />
+              {conCasillas && etapa.elegible?.(l) && <CasillaSeleccion checked={seleccion.has(l.codigo)} onChange={() => alternar(l.codigo)} label={`Seleccionar ${l.codigo}`} />}
               <button type="button" className="nl-lista__abrir" onClick={() => abrirFicha(l.codigo)}>
                 <span className="nl-lista__cuerpo">
                   <span className="nl-lista__fila">
@@ -526,11 +618,17 @@ export function NeumaticosListado() {
         </ul>
       ) : (
         <TablaRedimensionable id="neumaticos-listado-v3" columnas={columnas} ariaLabel="Listado de neumáticos" altoMax="72vh" className="nl-tabla tabla-redim--compacta">
-          {filas.map(l => (
-            <tr key={l.codigo} className="nl-fila" onClick={() => abrirFicha(l.codigo)}>
-              <Celda alinear="center">
-                <CasillaSeleccion checked={seleccion.has(l.codigo)} onChange={() => alternar(l.codigo)} label={`Seleccionar ${l.codigo}`} />
-              </Celda>
+          {pintadas.map(l => (
+            <tr key={l.codigo} className="nl-fila" onClick={e => {
+              // Toda la celda de la casilla marca o desmarca: un clic que se sale del cuadrito no abre la ficha
+              if (conCasillas && (e.target as HTMLElement).closest('td')?.cellIndex === 0) { if (etapa.elegible?.(l)) alternar(l.codigo); return; }
+              abrirFicha(l.codigo);
+            }}>
+              {conCasillas && (
+                <Celda alinear="center">
+                  {etapa.elegible?.(l) && <CasillaSeleccion checked={seleccion.has(l.codigo)} onChange={() => alternar(l.codigo)} label={`Seleccionar ${l.codigo}`} />}
+                </Celda>
+              )}
               <Celda mono><span className="nl-codigo">{l.codigo}</span></Celda>
               <Celda alinear="center" mono>{l.posicion || '—'}</Celda>
               <Celda>{vidaTexto(l.vida)}</Celda>
@@ -570,7 +668,21 @@ export function NeumaticosListado() {
         onHecho={m => { toast(m); void qc.invalidateQueries({ queryKey: ['mant', 'neumaticos'] }); void qc.invalidateQueries({ queryKey: ['mant', 'neumaticos-tablero'] }); }} />
       <GenerarOrdenReencaucheSheet open={ordenAbierta} onClose={() => setOrdenAbierta(false)}
         llantas={filas.filter(l => seleccion.has(l.codigo)).map(l => ({ codigo: l.codigo, medida: l.medida }))}
+        reformadora={filtro === 'en_evaluacion' ? (() => { const a = filas.find(l => seleccion.has(l.codigo) && l.evaluacion?.estado === 'apta')?.evaluacion; return a ? { id: a.proveedor_id, nombre: a.proveedor } : null; })() : null}
         onHecho={() => { setOrdenAbierta(false); setSeleccion(new Set()); }} />
+      <AccionLoteSheet accion={lote} codigos={[...seleccion]} onClose={() => setLote(null)}
+        onHecho={m => {
+          toast(m);
+          setSeleccion(new Set());
+          void qc.invalidateQueries({ queryKey: ['mant', 'neumaticos'] });
+          void qc.invalidateQueries({ queryKey: ['mant', 'neumaticos-tablero'] });
+        }} />
+      <DespacharEvaluacionSheet open={evalAbierta} onClose={() => setEvalAbierta(false)}
+        llantas={filas.filter(l => seleccion.has(l.codigo)).map(l => ({ codigo: l.codigo, medida: l.medida }))}
+        onHecho={m => { toast(m); setEvalAbierta(false); setSeleccion(new Set()); }} />
+      <ResultadoEvaluacionSheet open={resultadoAbierto} onClose={() => setResultadoAbierto(false)}
+        llantas={filas.filter(l => seleccion.has(l.codigo) && l.evaluacion?.estado === 'en_evaluacion').map(l => ({ codigo: l.codigo, medida: l.medida, proveedor: l.evaluacion?.proveedor ?? null }))}
+        onHecho={m => { toast(m); setResultadoAbierto(false); setSeleccion(new Set()); }} />
       <DespacharReformadoraSheet open={despachoAbierto} onClose={() => setDespachoAbierto(false)} onHecho={() => setDespachoAbierto(false)} />
     </Page>
   );

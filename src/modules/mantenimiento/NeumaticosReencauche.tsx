@@ -25,8 +25,10 @@ const num = (s: string) => {
 interface LlantaOrden { codigo: string; medida: string | null }
 
 /** Genera la orden de compra de reencauche: una línea de servicio por medida, con el precio por llanta de cada medida */
-export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho }: {
+export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, reformadora }: {
   open: boolean; onClose: () => void; llantas: LlantaOrden[]; onHecho: () => void;
+  /** Aptas de una evaluación: la orden va con la reformadora que las evaluó (ya están allá) */
+  reformadora?: { id: string | null; nombre: string } | null;
 }) {
   const toast = useToast();
   const qc = useQueryClient();
@@ -55,6 +57,15 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho }:
     setProveedorId(null); setPrecios({}); setCondicion('credito'); setDias('30'); setObs(''); setError(null);
     setMoneda('PEN'); setTc(''); setIgv('sin_igv'); setCotizacion(''); setDetCodigo(''); setDetPct(''); setDetTc(''); setDetFecha('');
   }, [open]);
+
+  // Con aptas de una evaluación, la reformadora viene elegida (por id o, si no, por nombre)
+  useEffect(() => {
+    if (!open || !reformadora) return;
+    const lista = proveedores.data ?? [];
+    const p = lista.find(x => reformadora.id != null && String(x.id) === String(reformadora.id))
+      ?? lista.find(x => x.nombre.trim().toUpperCase() === reformadora.nombre.trim().toUpperCase());
+    if (p) setProveedorId(String(p.id));
+  }, [open, reformadora, proveedores.data]);
 
   // El reencauche es un servicio de neumáticos: la detracción sugerida es la del tipo 020 (12 %), editable
   function elegirDetraccion(codigo: string) {
@@ -130,12 +141,14 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho }:
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s-4)' }}>
         {error && <Notice tone="error">{error}</Notice>}
         <p className="t-callout c-secondary" style={{ margin: 0 }}>
-          {llantas.length} {llantas.length === 1 ? 'llanta' : 'llantas'} en una orden de compra del servicio de reencauche, con una línea por medida.
-          La orden pasa por la aprobación normal de Gerencia; después se despachan a la reformadora.
+          {llantas.length} {llantas.length === 1 ? 'llanta' : 'llantas'} en una orden de compra del servicio de reencauche, con una línea por medida.{' '}
+          {reformadora
+            ? 'Las llantas ya están en la reformadora (aptas en la evaluación): no se vuelven a despachar. La orden pasa por la aprobación normal de Gerencia y vuelven al recepcionarla.'
+            : 'La orden pasa por la aprobación normal de Gerencia; después se despachan a la reformadora.'}
         </p>
         <Field label="Reformadora (proveedor)">
           {p => (
-            <Combobox {...p} loading={proveedores.isLoading} value={proveedorId} onChange={setProveedorId} placeholder="Busca la reformadora"
+            <Combobox {...p} loading={proveedores.isLoading} value={proveedorId} onChange={setProveedorId} placeholder="Busca la reformadora" disabled={!!reformadora && !!proveedorId}
               options={(proveedores.data ?? []).map(x => ({ value: String(x.id), label: x.nombre, description: x.ruc ?? undefined }))} />
           )}
         </Field>
