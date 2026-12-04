@@ -316,6 +316,21 @@ button.ntb-pos { cursor: pointer; }
 .ntb-tablero--insp .ntb-zonas-par { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1100px) { .ntb-tablero--insp .ntb-zonas-par { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .ntb-tablero--insp .ntb-chips { flex: 1 1 100%; order: 3; justify-content: flex-start; } }
+/* Reforma y Descarte lado a lado comparten filas (subgrid): título con título y área con área, aunque un título ocupe dos líneas */
+.ntb-tablero--insp .ntb-zonas-par { grid-template-rows: auto 1fr; }
+.ntb-tablero--insp .ntb-zonas-par .ntb-zona { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-items: start; }
+.ntb-tablero--insp .ntb-zonas-par .ntb-zona .ntb-col__cab { align-items: flex-start; flex-wrap: nowrap; }
+.ntb-tablero--insp .ntb-zonas-par .ntb-zona__vacia--area { align-self: stretch; }
+/* Escritorio (inspección): el plano manda el alto de la fila. La columna izquierda no lo empuja (alto 0, mínimo el de la fila):
+   las zonas de reforma y descarte quedan abajo y la lista de disponibles ocupa lo que sobra, con desplazamiento propio. */
+@media (min-width: 1101px) {
+  .ntb-tablero--insp .ntb-lateral { height: 0; min-height: 100%; }
+  .ntb-tablero--insp .ntb-bodega { flex: 1 1 auto; min-height: 0; }
+  .ntb-tablero--insp .ntb-bodega .ntb-grid { flex: 1 1 auto; min-height: 96px; max-height: none; align-content: start; }
+  .ntb-tablero--insp .ntb-zonas-par { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+  .ntb-tablero--insp .ntb-zonas-par .ntb-zona { min-height: 0; padding: var(--s-2) var(--s-3) var(--s-3); }
+  .ntb-tablero--insp .ntb-zonas-par .ntb-zona__vacia--area { flex: none; min-height: 72px; padding: var(--s-2); }
+}
 /* Teléfono (inspección): todo lo que se mueve queda a mano, sin bajar. Disponibles en una tira horizontal justo encima del plano,
    reforma y descarte lado a lado justo debajo, y la ficha de la llanta al final. `display: contents` saca a la columna izquierda
    del medio para que sus piezas se ordenen alrededor del plano. */
