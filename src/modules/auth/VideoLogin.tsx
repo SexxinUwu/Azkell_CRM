@@ -12,6 +12,9 @@ import './video-login.css';
 const BASE = `${import.meta.env.BASE_URL}media/login/`;
 /** Video de cada momento. Mientras falten amanecer y atardecer, usan el de día. Al agregar uno: ponerlo aquí. */
 const ARCHIVO: Record<Fase, string> = { amanecer: 'camion-dia', dia: 'camion-dia', atardecer: 'camion-dia', noche: 'camion-noche' };
+/** Videos que tienen versión vertical para el teléfono (`<archivo>-vertical.mp4` y `.jpg`). Sin ella, el teléfono recorta el horizontal. */
+const CON_VERTICAL = new Set<string>([]);
+const VERTICAL = '(max-aspect-ratio: 4/5)';
 /** Segundos del fundido al dar la vuelta el video y al cambiar de momento del día */
 const FUNDIDO_BUCLE = 1;
 const FUNDIDO_HORA = 3;
@@ -32,7 +35,16 @@ interface Capa { id: number; archivo: string; }
 
 export function VideoLogin({ fase, fijo = false, onListo }: Props) {
   const soloFoto = fijo || ahorroDeDatos();
-  const archivo = ARCHIVO[fase];
+  // Teléfono en vertical: la toma vertical, si existe
+  const [vertical, setVertical] = useState(() => window.matchMedia(VERTICAL).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(VERTICAL);
+    const cambio = () => setVertical(mq.matches);
+    mq.addEventListener('change', cambio);
+    return () => mq.removeEventListener('change', cambio);
+  }, []);
+  const base = ARCHIVO[fase];
+  const archivo = vertical && CON_VERTICAL.has(base) ? base + '-vertical' : base;
   const sig = useRef(0);
   // Capas apiladas: la última es la del momento actual; las anteriores se quitan cuando la nueva terminó de fundirse
   const [capas, setCapas] = useState<Capa[]>(() => [{ id: sig.current++, archivo }]);
@@ -69,7 +81,7 @@ export function VideoLogin({ fase, fijo = false, onListo }: Props) {
           onFalla={() => (capas.length === 1 ? setFallo(true) : setCapas(cs => cs.filter(x => x.id !== c.id)))}
         />
       ))}
-      {/* Velo: oscurece apenas arriba, abajo y a la izquierda (donde va la tarjeta) para que el texto se lea */}
+      {/* Velo: oscurece apenas arriba y abajo para que el texto se lea */}
       <div className="login-video__velo" />
     </div>
   );
@@ -124,7 +136,7 @@ function CapaVideo({ archivo, soloFoto, visible, onListo, onFalla }: { archivo: 
 
   return (
     <div className={`login-video__capa${visible ? ' login-video__capa--visible' : ''}`}>
-      {/* En el teléfono vertical el camión va abajo y arriba se extiende el cielo de la misma foto */}
+      {/* Teléfono: la toma entra completa abajo y arriba se extiende su propio cielo, difuminado */}
       <img className="login-video__cielo" src={BASE + archivo + '.jpg'} alt="" decoding="async" />
       <img className="login-video__medio" src={BASE + archivo + '.jpg'} alt="" decoding="async" onLoad={() => cb.current.onListo()} onError={() => cb.current.onFalla()} />
       {url && [a, b].map((ref, i) => (
