@@ -1,0 +1,19 @@
+/* Generar orden de reencauche (NeumaticosReencauche.tsx): banda por llanta y una línea por medida y banda */
+.gor-bloque { display: flex; flex-direction: column; gap: 8px; }
+.gor-bloque__cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+.gor-bloque__titulo { font-size: 0.875rem; font-weight: 600; }
+.gor-llantas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gor-llanta { display: grid; grid-template-columns: auto minmax(0, 1fr) 150px; align-items: center; gap: var(--s-3); padding: 6px 8px 6px 10px; border-radius: 12px; background: var(--fill-subtle); }
+.gor-llanta .nla-codigo { padding: 3px 9px; border-radius: 999px; background: var(--fill); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; }
+.gor-llanta__medida { font-size: 0.8125rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gor-linea { display: grid; grid-template-columns: minmax(0, 1fr) 110px 100px; align-items: center; gap: var(--s-3); padding: 10px 12px; border-radius: 12px; background: var(--fill-subtle); }
+.gor-linea__txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gor-linea__nombre { font-size: 0.875rem; font-weight: 600; }
+.gor-linea__llantas { font-size: 0.75rem; color: var(--label-2); font-family: var(--font-mono); overflow-wrap: anywhere; }
+.gor-linea__importe { text-align: right; font-weight: 600; }
+@media (max-width: 560px) {
+  .gor-llanta { grid-template-columns: auto minmax(0, 1fr); }
+  .gor-llanta .input { grid-column: 1 / -1; }
+  .gor-linea { grid-template-columns: minmax(0, 1fr) 100px; }
+  .gor-linea__importe { grid-column: 1 / -1; }
+}
