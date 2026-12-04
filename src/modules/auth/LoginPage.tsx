@@ -14,6 +14,7 @@ import { spring, springSnappy } from '../../core/lib/motion';
 import { cancelWelcome, confirmWelcome, startWelcome } from './welcome';
 import { MOTIVO_SALIDA } from '../../core/auth/Inactividad';
 import { EscenaCarretera, MOMENTO, saludoDe, useHoraLima } from './EscenaCarretera';
+import { VideoLogin } from './VideoLogin';
 import './login.css';
 
 // "Recuérdame" guarda en este dispositivo quién ingresó (nunca la contraseña)
@@ -50,6 +51,8 @@ export function LoginPage() {
   const [paso2fa, setPaso2fa] = useState(false);
   const [codigo, setCodigo] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
+  // Con el video del camión a la vista, la carretera dibujada de abajo deja de pintarse y la tarjeta va a un lado
+  const [conVideo, setConVideo] = useState(false);
   const welcomeName = useRef('');
   const salio = useRef(false);
   const { fase, hora, min } = useHoraLima();
@@ -135,9 +138,11 @@ export function LoginPage() {
   const leaving = phase === 'success';
 
   return (
-    <div className="login login-backdrop login--carretera">
+    <div className={`login login-backdrop login--carretera${conVideo ? ' login--video' : ''}`}>
       {/* Al entrar, la bienvenida toma este mismo fondo y ahí el camión arranca y cruza la pantalla */}
       <EscenaCarretera camion="parado" encendido={!!email && !!password} arrancando={loading} fijo={!!reduce} empresa={empresa} />
+      {/* Encima, el video del camión según la hora (public/media/login/); si no está o falla, queda la carretera dibujada */}
+      <VideoLogin fase={fase} fijo={!!reduce} onListo={setConVideo} />
 
       <motion.div
         ref={cardRef}
