@@ -7,8 +7,7 @@ import { endWelcome, useWelcome, type WelcomeState } from './welcome';
 import { LiteSplash } from './LiteSplash';
 import { escalaCubre, fxLigero } from '../../core/lib/rendimiento';
 import './welcome.css';
-import { EscenaCarretera, useHoraLima } from './EscenaCarretera';
-import { VideoLogin } from './VideoLogin';
+import { EscenaCarretera } from './EscenaCarretera';
 
 const REVEAL_AT = 1250;    // ms: el ícono se abre sobre la pantalla principal
 const REVEAL_MS = 450;
@@ -62,9 +61,6 @@ function WelcomeOverlay({ from, name, estado }: WelcomeState) {
   const conNombre = useRef(!!name);
   const listo = estado === 'listo';
   const cancelado = estado === 'cancelado';
-  // El mismo fondo del login: la foto del camión (sin video); la carretera dibujada solo si la foto falla
-  const { fase } = useHoraLima();
-  const [conFoto, setConFoto] = useState(true);
 
   // Dónde queda el ícono (centro de la pantalla) frente a dónde estaba la tarjeta del login
   useLayoutEffect(() => {
@@ -119,13 +115,12 @@ function WelcomeOverlay({ from, name, estado }: WelcomeState) {
     >
       {/* Mismo fondo que el login: el cambio de pantalla no se nota */}
       <motion.div
-        className={`welcome__backdrop login-backdrop${conFoto ? ' login--video' : ''}`}
+        className="welcome__backdrop login-backdrop"
         initial={{ opacity: 1 }}
         animate={{ opacity: revealing ? 0 : 1 }}
         transition={{ duration: 0.42, ease: 'easeIn' }}
       >
         <EscenaCarretera camion="sale" />
-        <VideoLogin fase={fase} fijo onListo={setConFoto} />
       </motion.div>
 
       {/* Se mide una vez (invisible) para saber dónde queda el ícono */}
