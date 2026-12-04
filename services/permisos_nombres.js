@@ -12,6 +12,7 @@ module.exports = {
   "op_guias_remision": "Operaciones › Guías de Remisión",
   "combustible_vales": "Operaciones › Vales de Combustible",
   "combustible_analisis": "Operaciones › Análisis de Combustible (D2)",
+  "combustible_obs": "Operaciones › Combustible: observación de auditoría",
   "urea_analisis": "Operaciones › Análisis de Urea",
   "disponibilidad": "Flota › Disponibilidad",
   "gps": "Flota › GPS / Ubicación",
