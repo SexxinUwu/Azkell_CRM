@@ -74,14 +74,21 @@ async function aplicarRetornoReencauche(conn, llanta, { resultado = 'aprobada', 
     const rem = (remanente == null || remanente === '') ? null : Number(remanente);
     if (rem != null && (!Number.isFinite(rem) || rem < 0)) throw aviso(400, 'Remanente no es válido');
     const remanenteFinal = rem == null ? llanta.remanente_actual : rem;
+    // Banda nueva que puso la reformadora ("PBA60 250" = diseño PBA60, ancho 250 mm): reemplaza a la de la vida anterior
+    const banda = String(disenio || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    const m = banda.match(/^(.*?)\s*(\d{3})$/);
+    const bandaDiseno = banda ? (m && m[1] ? m[1] : banda).slice(0, 40) : null;
+    const bandaAncho = m ? Number(m[2]) : null;
 
     await conn.query(
         `UPDATE neumaticos_hoja_vida
          SET vida = ?, contador_reencauches = ?, costo_reencauches = ?, remanente_actual = ?,
-             almacen_id = ?, estado_ciclo = ?, estado_operativo = ?
+             almacen_id = ?, estado_ciclo = ?, estado_operativo = ?,
+             banda_diseno = COALESCE(?, banda_diseno), banda_ancho = COALESCE(?, banda_ancho)
          WHERE id_neumatico = ?`,
         [vidaNueva, contador, costoTotal, remanenteFinal, ALMACEN.REENCAUCHE,
-         ESTADO_ALMACEN.ciclo, ESTADO_ALMACEN.operativo, llanta.id_neumatico]);
+         ESTADO_ALMACEN.ciclo, ESTADO_ALMACEN.operativo,
+         bandaDiseno, bandaAncho, llanta.id_neumatico]);
 
     const detalle = [
         proveedor && `Proveedor: ${proveedor}`,
