@@ -13,7 +13,7 @@ const BASE = `${import.meta.env.BASE_URL}media/login/`;
 /** Video de cada momento. Mientras falten amanecer y atardecer, usan el de día. Al agregar uno: ponerlo aquí. */
 const ARCHIVO: Record<Fase, string> = { amanecer: 'camion-dia', dia: 'camion-dia', atardecer: 'camion-dia', noche: 'camion-noche' };
 /** Videos que tienen versión vertical para el teléfono (`<archivo>-vertical.mp4` y `.jpg`). Sin ella, el teléfono recorta el horizontal. */
-const CON_VERTICAL = new Set<string>([]);
+const CON_VERTICAL = new Set<string>(['camion-dia']);
 const VERTICAL = '(max-aspect-ratio: 4/5)';
 /** Segundos del fundido al dar la vuelta el video y al cambiar de momento del día */
 const FUNDIDO_BUCLE = 1;
@@ -135,8 +135,8 @@ function CapaVideo({ archivo, soloFoto, visible, onListo, onFalla }: { archivo: 
   }, [url]);
 
   return (
-    <div className={`login-video__capa${visible ? ' login-video__capa--visible' : ''}`}>
-      {/* Teléfono: la toma entra completa abajo y arriba se extiende su propio cielo, difuminado */}
+    <div className={`login-video__capa${visible ? ' login-video__capa--visible' : ''}${archivo.endsWith('-vertical') ? ' login-video__capa--vertical' : ''}`}>
+      {/* Pantallas no tan anchas: la toma entra completa abajo y arriba se extiende su propio cielo, difuminado */}
       <img className="login-video__cielo" src={BASE + archivo + '.jpg'} alt="" decoding="async" />
       <img className="login-video__medio" src={BASE + archivo + '.jpg'} alt="" decoding="async" onLoad={() => cb.current.onListo()} onError={() => cb.current.onFalla()} />
       {url && [a, b].map((ref, i) => (
