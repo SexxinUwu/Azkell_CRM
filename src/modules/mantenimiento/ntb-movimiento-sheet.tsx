@@ -41,6 +41,8 @@ interface Props {
   onClose: () => void;
   /** Km con el que se abre el campo (en una inspección, el kilometraje de la inspección) */
   kmSugerido?: string;
+  /** Unidad sin odómetro (remolque, semirremolque, carreta): no se pide kilometraje y el movimiento se registra con el km de montaje */
+  sinOdometro?: boolean;
   /** `deshacer`: solo cuando se envió una llanta a reforma o descarte (para ofrecer volver atrás) */
   onHecho: (mensaje: string, deshacer?: { codigo: string; posicion: string; km: number; destino: 'reforma' | 'descarte' }) => void;
 }
@@ -69,7 +71,9 @@ function Resumen({ children }: { children: ReactNode }) {
   return <div className="ntb-resumen">{children}</div>;
 }
 
-export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puedeBaja, onClose, onHecho, kmSugerido }: Props) {
+export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puedeBaja, onClose, onHecho, kmSugerido, sinOdometro = false }: Props) {
+  // Sin odómetro no hay lectura que pedir: se usa el km de montaje (o 0), así el recorrido de la llanta queda en 0 y no se inventa
+  const kmDe = (minimo: number | null) => (sinOdometro ? (minimo ?? 0) : kilometraje(km, minimo));
   // Toda llanta retirada pasa por el Retén: puede quedar ahí disponible, ir a reforma o esperar su descarte
   const opcionesDestino: Array<{ value: Destino; label: string }> = [
     { value: 'reten', label: 'Retén (disponible)' },
@@ -98,19 +102,19 @@ export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puede
     try {
       let mensaje = '';
       if (propuesta.clase === 'instalar') {
-        const k = kilometraje(km, null);
+        const k = kmDe(null);
         await ejecutarMovimiento({ clase: 'instalar', codigo: propuesta.llanta.codigo, placa, posicion: propuesta.posicion, km: k });
         mensaje = `${propuesta.llanta.codigo} montada en ${propuesta.posicion}`;
       } else if (propuesta.clase === 'rotacion') {
         const minimo = Math.max(propuesta.llanta.km_montaje ?? 0, propuesta.ocupante?.km_montaje ?? 0);
-        const k = kilometraje(km, minimo || null);
+        const k = kmDe(minimo || null);
         await ejecutarMovimiento({ clase: 'rotar', codigo: propuesta.llanta.codigo, placa, posicion_destino: propuesta.posicion, km: k });
         mensaje = propuesta.ocupante
           ? `${propuesta.llanta.codigo} pasó a ${propuesta.posicion} y ${propuesta.ocupante.codigo} a ${propuesta.desde}`
           : `${propuesta.llanta.codigo} pasó de ${propuesta.desde} a ${propuesta.posicion}`;
       } else if (propuesta.clase === 'intercambio') {
         if (!destinoValido) throw new Error('No tienes permiso para retirar la llanta que ocupa esta posición.');
-        const salienteKm = kilometraje(km, propuesta.saliente.km_montaje ?? null);
+        const salienteKm = kmDe(propuesta.saliente.km_montaje ?? null);
         await ejecutarIntercambio(
           { codigo: propuesta.saliente.codigo, placa, posicion: propuesta.posicion, destino, km: salienteKm },
           { codigo: propuesta.entrante.codigo, placa, posicion: propuesta.posicion, km: salienteKm },
@@ -120,11 +124,11 @@ export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puede
         await ejecutarMovimiento({ clase: 'devolver', codigo: propuesta.llanta.codigo });
         mensaje = `${propuesta.llanta.codigo} volvió a estar disponible en el Retén`;
       } else if (propuesta.clase === 'regreso') {
-        const k = kilometraje(km, null);
+        const k = kmDe(null);
         await ejecutarRegreso(propuesta.llanta, { placa, posicion: propuesta.posicion, km: k });
         mensaje = `${propuesta.llanta.codigo} regresó a ${propuesta.posicion}`;
       } else if (propuesta.clase === 'reforma' || propuesta.clase === 'descarte') {
-        const k = kilometraje(km, propuesta.llanta.km_montaje ?? null);
+        const k = kmDe(propuesta.llanta.km_montaje ?? null);
         const dest: Destino = propuesta.clase === 'reforma' ? 'reforma' : 'descarte';
         await ejecutarMovimiento({ clase: 'retirar', codigo: propuesta.llanta.codigo, placa, posicion: propuesta.posicion, km: k, destino: dest });
         mensaje = propuesta.clase === 'reforma'
@@ -146,7 +150,7 @@ export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puede
       }
       haptic('success');
       onHecho(mensaje, (propuesta.clase === 'reforma' || propuesta.clase === 'descarte')
-        ? { codigo: propuesta.llanta.codigo, posicion: propuesta.posicion, km: kilometraje(km, propuesta.llanta.km_montaje ?? null), destino: propuesta.clase }
+        ? { codigo: propuesta.llanta.codigo, posicion: propuesta.posicion, km: kmDe(propuesta.llanta.km_montaje ?? null), destino: propuesta.clase }
         : undefined);
       onClose();
     } catch (err) {
@@ -228,7 +232,10 @@ export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puede
           </Resumen>
         )}
 
-        {(propuesta.clase === 'instalar' || propuesta.clase === 'rotacion' || propuesta.clase === 'regreso' || propuesta.clase === 'intercambio' || propuesta.clase === 'reforma' || propuesta.clase === 'descarte') && (
+        {sinOdometro && (propuesta.clase === 'instalar' || propuesta.clase === 'rotacion' || propuesta.clase === 'regreso' || propuesta.clase === 'intercambio' || propuesta.clase === 'reforma' || propuesta.clase === 'descarte') && (
+          <p className="ntb-hoja__nota">Esta unidad no tiene odómetro (remolque): no se pide kilometraje.</p>
+        )}
+        {!sinOdometro && (propuesta.clase === 'instalar' || propuesta.clase === 'rotacion' || propuesta.clase === 'regreso' || propuesta.clase === 'intercambio' || propuesta.clase === 'reforma' || propuesta.clase === 'descarte') && (
           <Field label="Kilometraje actual de la unidad" hint={
             propuesta.clase === 'instalar' || propuesta.clase === 'regreso' || propuesta.clase === 'rotacion' ? undefined
               : `Mínimo ${(propuesta.clase === 'intercambio' ? propuesta.saliente : propuesta.llanta).km_montaje?.toLocaleString('es-PE') ?? 0} km (km al montar)`

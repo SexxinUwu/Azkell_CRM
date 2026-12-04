@@ -634,6 +634,7 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
           open={hoja.abierta}
           propuesta={hoja.propuesta}
           placa={placa}
+          sinOdometro={!!datos && datos.con_gps === false}
           puedeReencauche={puedeReforma}
           puedeBaja={puedeBaja}
           onClose={cerrarHoja}
