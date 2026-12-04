@@ -640,6 +640,8 @@ module.exports = function (db) {
             }
             const km = Math.trunc(numeroNoNegativo(b.km, 'Kilometraje', true));
             const observacion = txt(b.observacion) || null;
+            // A descarte se va con motivo (como desde Disponible): queda en el kardex y en la salida de la unidad
+            if (destino === 'descarte' && (observacion || '').length < 5) throw aviso(400, 'Escribe el motivo del descarte (por ejemplo: banda rota, corte lateral)');
 
             const resultado = await conTransaccion(pool(req), async (conn) => {
                 const llanta = await bloquearLlanta(conn, codigo);

@@ -17,3 +17,10 @@
   .gor-linea { grid-template-columns: minmax(0, 1fr) 100px; }
   .gor-linea__importe { grid-column: 1 / -1; }
 }
+/* Cotización adjunta al generar la orden */
+.gor-archivo { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--fill-subtle); color: var(--label-2); }
+.gor-archivo__txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.gor-archivo__txt strong { color: var(--label-1); font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gor-archivo__txt small { font-size: 0.75rem; }
+.gor-archivo__quitar { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 999px; background: transparent; color: var(--label-2); cursor: pointer; }
+.gor-archivo__quitar:hover { background: var(--fill); color: var(--red-ink); }

@@ -86,7 +86,8 @@ function vidaInicialDe(datos) {
  * Vida R0: entra al almacén Nuevas (100). Otra vida (ya reencauchada): entra con esa vida al almacén Reencauche (1142).
  * Si el artículo no es una llanta, no crea nada. Idempotente: si una unidad ya existe (misma recepción y línea) no se vuelve a crear.
  */
-async function crearLlantasDeRecepcion(conn, { recepcionId, linea, inventarioId, familia, marca, cantidad, costoUnitario, usuario, fecha }) {
+// costoUnitario va en la moneda de la orden; `tipoCambio` (1 en soles) lo pasa a soles: la hoja de vida guarda todo en soles
+async function crearLlantasDeRecepcion(conn, { recepcionId, linea, inventarioId, familia, marca, cantidad, costoUnitario, tipoCambio = 1, usuario, fecha }) {
     const cantidadEntera = Math.floor(Number(cantidad) || 0);
     if (cantidadEntera <= 0) return 0;
 
@@ -96,7 +97,7 @@ async function crearLlantasDeRecepcion(conn, { recepcionId, linea, inventarioId,
     if (!esArticuloLlanta({ id: inventarioId, familia }, art)) return 0;
 
     const cocada = art.cocada_inicial == null ? null : Number(art.cocada_inicial);
-    const costo = Number(costoUnitario) || 0;
+    const costo = Math.round((Number(costoUnitario) || 0) * (Number(tipoCambio) > 0 ? Number(tipoCambio) : 1) * 100) / 100;
     const vida = vidaInicialDe(art);
     const reencauchada = vida !== 'R0';
     const almacen = reencauchada ? ALMACEN_REENCAUCHE : ALMACEN_NUEVAS;
@@ -122,7 +123,7 @@ async function crearLlantasDeRecepcion(conn, { recepcionId, linea, inventarioId,
              (id_neumatico, tipo, almacen_origen_id, almacen_destino_id, placa, posicion, km, fecha, usuario, observacion)
              VALUES (?, ?, NULL, ?, NULL, NULL, 0, ?, ?, ?)`,
             [id, MOV_ALTA, almacen, fecha, usuario || null,
-             `Recepción de compra ${recepcionId}, línea ${linea}. Costo de compra: ${costo}${reencauchada ? `. Comprada ya reencauchada (${vida})` : ''}`]);
+             `Recepción de compra ${recepcionId}, línea ${linea}. Costo de compra: S/ ${costo.toFixed(2)}${reencauchada ? `. Comprada ya reencauchada (${vida})` : ''}`]);
         creadas += 1;
     }
     return creadas;

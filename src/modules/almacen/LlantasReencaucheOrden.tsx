@@ -4,6 +4,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../core/api/client';
 import { formatMoneda } from '../../core/lib/format';
+import './llantas-orden.css';
 
 export interface LlantaOrdenReenc {
   inventario_id: string; id_neumatico: string; estado: string; costo: number | string | null; guia: string | null;

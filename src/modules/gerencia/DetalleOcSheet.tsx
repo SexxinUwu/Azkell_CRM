@@ -1,10 +1,11 @@
-import { useRef } from 'react';
+import { Fragment, useRef } from 'react';
 import { CheckCircle, ClipboardList, Coins, FileCheck, FileText, Package, Receipt, ShieldCheck, Truck } from 'lucide-react';
 import './gerencia-oc.css';
 import { Button } from '../../core/ui/Button';
 import { Sheet } from '../../core/ui/Sheet';
 import { formatFechaPe, formatMoneda } from '../../core/lib/format';
 import { desgloseIgv } from '../almacen/entradaReglas';
+import { LlantasDeLinea, useLlantasReencauche } from '../almacen/LlantasReencaucheOrden';
 import { categoriaOc, type OrdenCompra } from './api';
 import { chipEstado, nombreLimpio, prioridadUrgente } from './presentacion';
 
@@ -39,6 +40,10 @@ export function DetalleOcSheet({ orden, onClose, puedeAccionar, onAccion }: Prop
   const ultima = useRef<OrdenCompra | null>(null);
   if (orden) ultima.current = orden;
   const o = orden ?? ultima.current;
+
+  // Reencauche: debajo de cada línea de servicio, las llantas que cubre (para aprobar sabiendo qué se paga)
+  const conServicios = !!o && o.items.some(it => /^SERV-/i.test(it.inventario_id ?? ''));
+  const llantasReenc = useLlantasReencauche(o?.id ?? '', conServicios).data ?? [];
 
   const categoria = categoriaOc(o?.estado);
   const decidible = puedeAccionar && (categoria === 'pendiente' || categoria === 'observada');
@@ -143,8 +148,11 @@ export function DetalleOcSheet({ orden, onClose, puedeAccionar, onAccion }: Prop
                   <tbody>
                     {o.items.length === 0 ? (
                       <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--label-2)' }}>Sin artículos registrados</td></tr>
-                    ) : o.items.map((it, i) => (
-                      <tr key={it.id ?? i}>
+                    ) : o.items.map((it, i) => {
+                      const llantas = llantasReenc.filter(l => l.inventario_id === it.inventario_id);
+                      return (
+                      <Fragment key={it.id ?? i}>
+                      <tr>
                         <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, whiteSpace: 'nowrap' }}>{it.codigo_articulo || it.inventario_id || '—'}</td>
                         <td>{it.descripcion || '—'}</td>
                         <td className="num">{it.cantidad}</td>
@@ -152,7 +160,14 @@ export function DetalleOcSheet({ orden, onClose, puedeAccionar, onAccion }: Prop
                         <td className="num">{fmt(it.costo_unitario)}</td>
                         <td className="num">{fmt(it.importe)}</td>
                       </tr>
-                    ))}
+                      {llantas.length > 0 && (
+                        <tr className="ga-tabla__llantas">
+                          <td colSpan={6}><LlantasDeLinea llantas={llantas} cantidad={it.cantidad} moneda={o.moneda} /></td>
+                        </tr>
+                      )}
+                      </Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

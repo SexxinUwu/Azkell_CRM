@@ -94,10 +94,13 @@ export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puede
 
   const sigueVida = vidaSiguiente(propuesta.clase === 'retorno' ? propuesta.llanta.vida : null);
   const destinoValido = propuesta.clase === 'intercambio' ? opcionesDestino.some(o => o.value === destino) : true;
+  // A descarte se va con motivo (banda rota, corte lateral…): queda en el kardex
+  const pideMotivoDescarte = propuesta.clase === 'descarte' || (propuesta.clase === 'intercambio' && destino === 'descarte');
   const bloqueada = propuesta.clase === 'retorno' ? (resultado === 'aprobada' && !sigueVida) : propuesta.clase === 'intercambio' && !destinoValido;
 
   async function confirmar() {
     setError(null);
+    if (pideMotivoDescarte && motivo.trim().length < 5) { setError('Escribe el motivo del descarte (por ejemplo: banda rota, corte lateral).'); return; }
     setEnviando(true);
     try {
       let mensaje = '';
@@ -116,7 +119,7 @@ export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puede
         if (!destinoValido) throw new Error('No tienes permiso para retirar la llanta que ocupa esta posición.');
         const salienteKm = kmDe(propuesta.saliente.km_montaje ?? null);
         await ejecutarIntercambio(
-          { codigo: propuesta.saliente.codigo, placa, posicion: propuesta.posicion, destino, km: salienteKm },
+          { codigo: propuesta.saliente.codigo, placa, posicion: propuesta.posicion, destino, km: salienteKm, ...(destino === 'descarte' ? { observacion: motivo.trim() } : {}) },
           { codigo: propuesta.entrante.codigo, placa, posicion: propuesta.posicion, km: salienteKm },
         );
         mensaje = `${propuesta.entrante.codigo} ocupa ${propuesta.posicion}`;
@@ -130,7 +133,7 @@ export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puede
       } else if (propuesta.clase === 'reforma' || propuesta.clase === 'descarte') {
         const k = kmDe(propuesta.llanta.km_montaje ?? null);
         const dest: Destino = propuesta.clase === 'reforma' ? 'reforma' : 'descarte';
-        await ejecutarMovimiento({ clase: 'retirar', codigo: propuesta.llanta.codigo, placa, posicion: propuesta.posicion, km: k, destino: dest });
+        await ejecutarMovimiento({ clase: 'retirar', codigo: propuesta.llanta.codigo, placa, posicion: propuesta.posicion, km: k, destino: dest, ...(dest === 'descarte' ? { observacion: motivo.trim() } : {}) });
         mensaje = propuesta.clase === 'reforma'
           ? `${propuesta.llanta.codigo} enviada a reforma (en el Retén)`
           : `${propuesta.llanta.codigo} enviada a descarte (en el Retén)`;
@@ -244,6 +247,12 @@ export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puede
               <TextInput {...p} inputMode="numeric" autoComplete="off" value={km} placeholder="Ej. 125400"
                 onChange={e => setKm(digitsInput(e.target.value, 9))} />
             )}
+          </Field>
+        )}
+
+        {pideMotivoDescarte && (
+          <Field label="Motivo del descarte">
+            {p => <TextInput {...p} value={motivo} maxLength={150} placeholder="Banda rota, corte lateral, sin reencauche posible…" onChange={e => setMotivo(e.target.value)} />}
           </Field>
         )}
 
