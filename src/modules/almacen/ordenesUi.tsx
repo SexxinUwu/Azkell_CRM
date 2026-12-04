@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { codigoLimpio, descripcionArticulo, esServicio } from './entradaReglas';
 import { formatMoneda } from '../../core/lib/format';
 import type { EntradaInv } from './api';
@@ -51,7 +52,11 @@ export function Resaltar({ texto, q }: { texto: string; q: string }) {
 }
 
 /** Artículos de una orden con lo que llegó de cada uno */
-export function ArticulosRecepcion({ orden: o, recibidos, q }: { orden: EntradaInv; recibidos: Array<number | null> | null; q: string }) {
+export function ArticulosRecepcion({ orden: o, recibidos, q, debajo }: {
+  orden: EntradaInv; recibidos: Array<number | null> | null; q: string;
+  /** Detalle bajo una línea (las llantas de una línea de reencauche) */
+  debajo?: (it: NonNullable<EntradaInv['items']>[number]) => ReactNode;
+}) {
   const items = o.items ?? [];
   const moneda = o.moneda === 'USD' ? 'USD' : 'PEN';
   const f = (n: number) => n.toLocaleString('es-PE', { maximumFractionDigits: 3 });
@@ -77,6 +82,7 @@ export function ArticulosRecepcion({ orden: o, recibidos, q }: { orden: EntradaI
             </span>
             <span className="oc-der t-numeric" role="cell">{formatMoneda(Number(it.costo_unitario) || 0, moneda)}</span>
             <strong className="oc-der t-numeric" role="cell">{formatMoneda(importe, moneda)}</strong>
+            {debajo && <div className="oc-recep-linea__debajo" role="cell">{debajo(it)}</div>}
           </div>
         );
       })}

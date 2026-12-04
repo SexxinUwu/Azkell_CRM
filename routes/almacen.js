@@ -2002,6 +2002,22 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
         });
     });
 
+    // Llantas de una orden de reencauche: cuáles cubre cada línea (serie y DOT para cruzar con la guía de la reformadora) y en qué quedó cada una
+    router.get('/entradas/:id/llantas-reencauche', async (req, res) => {
+        try {
+            const [filas] = await promesa(getDb(req)).query(
+                `SELECT r.inventario_id, r.id_neumatico, r.estado, r.costo, r.guia, r.despachado_en, r.resuelto_en,
+                        h.codigo_llanta, h.serie, h.codigo_dot, h.marca, h.modelo, h.medida, h.vida, h.banda_marca, h.banda_diseno
+                 FROM neumaticos_reencauche_oc r LEFT JOIN neumaticos_hoja_vida h ON h.id_neumatico = r.id_neumatico
+                 WHERE r.oc_id = ? ORDER BY r.inventario_id, h.codigo_llanta, r.id_neumatico`, [req.params.id]);
+            res.json({ ok: true, data: filas });
+        } catch (err) {
+            // Sin la migración 14 no hay órdenes de reencauche
+            if (err && err.code === 'ER_NO_SUCH_TABLE') return res.json({ ok: true, data: [] });
+            res.status(500).json({ ok: false, error: err.message });
+        }
+    });
+
     router.get('/entradas/:id/archivo/:tipo/ver', async (req, res) => {
         const { id, tipo } = req.params;
         if (!['voucher', 'cotizacion', 'factura'].includes(tipo)) return res.status(400).send('Tipo de archivo inválido');
