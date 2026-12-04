@@ -45,6 +45,7 @@ Mapa de lugares propio: `services/lugares_mapa.js` sirve `/mapa-lugares/z/x/y.pb
 - Nombres de tabla en minúsculas exactas (MySQL distingue mayúsculas).
 - Permisos: matriz `modulo: {l, c, e, d}` en `permisos_json`. `admin: true` da todo. La cuenta fundadora siempre es admin (ver el backend). En el backend se verifica con `tienePermiso(user, 'modulo.accion')`.
 - En React: `useAuth()` y `can('modulo.accion')`. `ADMIN = '*'` en `src/core/auth/permisos.ts`.
+- Grupo **Sistema** del catálogo (`usuarios`, `mod_auditoria`, `sis_empresa`, `sis_notificaciones`, `sis_integraciones`, `sis_api`, `sis_ia_uso`): asignable a cualquier rol; `rbac.js` lo valida junto con admin y la marca `sistemas`. Sin ser admin nadie cambia su propio rol ni los permisos de su rol.
 - Auditoría: `log_auditoria` está firmada (HMAC).
 - Errores: `try/catch` y `if (!res.ok)`. En el frontend, la llamada es `api()` de `src/core/api/client.ts`.
 

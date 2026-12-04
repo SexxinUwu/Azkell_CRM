@@ -78,6 +78,13 @@ export const MODULOS_PERMISO: ModuloPermiso[] = [
   { grupo: 'CONDUCTOR', key: 'conductor_portal', nombre: 'Portal del Conductor', desc: 'Mi Viaje, ruta activa y rendición de gastos', lcad: true },
   { grupo: 'SEGURIDAD', key: 'seguridad_unidades', nombre: 'CheckList Unidades', desc: 'Fichas y control de ingreso/salida', lcad: true },
   { grupo: 'CONFIGURACIÓN', key: 'cfg_situacion', nombre: 'Situaciones', desc: 'Catálogo de situaciones de unidades y rampa', lcad: true },
+  { grupo: 'SISTEMA', key: 'usuarios', nombre: 'Usuarios y roles', desc: 'Personas, roles y accesos. No puede dar ni tocar un rol de administrador ni cambiar su propio rol', lcad: true },
+  { grupo: 'SISTEMA', key: 'mod_auditoria', nombre: 'Auditoría', desc: 'Historial firmado de lo que hace cada persona en el sistema', lcad: false },
+  { grupo: 'SISTEMA', key: 'sis_empresa', nombre: 'Empresa', desc: 'Datos, logo y configuración de la empresa', lcad: true },
+  { grupo: 'SISTEMA', key: 'sis_notificaciones', nombre: 'Notificaciones', desc: 'Alertas por correo y WhatsApp, y sus destinatarios', lcad: true },
+  { grupo: 'SISTEMA', key: 'sis_integraciones', nombre: 'Integraciones', desc: 'Wialon, SUNAT y otros servicios externos (incluye sus credenciales)', lcad: true },
+  { grupo: 'SISTEMA', key: 'sis_api', nombre: 'API y desarrolladores', desc: 'Llaves de API y webhooks', lcad: true },
+  { grupo: 'SISTEMA', key: 'sis_ia_uso', nombre: 'Uso de la IA', desc: 'Consumo y registro del asistente', lcad: false },
 ];
 
 /** Colores que ofrece la versión actual para el rol */
