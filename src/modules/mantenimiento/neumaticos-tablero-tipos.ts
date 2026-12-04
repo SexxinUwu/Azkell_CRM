@@ -41,6 +41,8 @@ export interface TableroPlaca {
   placa: string;
   /** La unidad tiene GPS y odómetro (tracto, camión, Thermo King). Carretas y semirremolques no */
   con_gps?: boolean;
+  /** Último km conocido de la unidad (GPS o último movimiento de llantas): sirve para avisar de un km fuera de rango */
+  km_referencia?: { km: number; fecha: string; fuente: 'gps' | 'movimiento' } | null;
   /** Cuántas llantas disponibles hay: despachadas para esta placa, sin asignar y asignadas a otras placas */
   disponibles_resumen?: { asignadas_a_placa: number; sin_asignar: number; de_otras_placas: number };
   /** Psi con que se deja la llanta por defecto: 110 en tracto y camión, 100 en el resto */

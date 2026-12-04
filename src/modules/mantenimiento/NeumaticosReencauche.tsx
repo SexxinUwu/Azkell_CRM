@@ -17,6 +17,7 @@ import { Sheet } from '../../core/ui/Sheet';
 import { useToast } from '../../core/ui/Toast';
 import { useDetraccionTipos, useProveedores, useTipoCambioSunat } from '../almacen/api';
 import { SelectorReformadora } from './ntl-reformadora';
+import { CampoGuiaGre } from './ntl-guia-gre';
 import './NeumaticosReencauche.css';
 
 const num = (s: string) => {
@@ -67,6 +68,14 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
     setProveedorId(null); setPrecios({}); setBandas({}); setCondicion('credito'); setDias('30'); setObs(''); setError(null);
     setMoneda('PEN'); setTc(''); setIgv('sin_igv'); setCotizacion(''); setArchivo(null); setDetCodigo(''); setDetPct(''); setDetTc(''); setDetFecha('');
   }, [open]);
+
+  // Escape, el fondo o arrastrar la hoja no borran lo escrito sin preguntar
+  const escrito = Object.values(precios).some(v => v.trim() !== '') || !!obs.trim() || !!cotizacion.trim() || !!archivo || !!detCodigo;
+  function cerrar() {
+    if (enviando) return;
+    if (escrito && !window.confirm('Se perderá lo escrito en la orden. ¿Cerrar de todas formas?')) return;
+    onClose();
+  }
 
   // Con aptas de una evaluación, la reformadora viene elegida (por id o, si no, por nombre)
   useEffect(() => {
@@ -161,10 +170,10 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
   }
 
   return (
-    <Sheet open={open} onClose={() => !enviando && onClose()} title="Generar orden de reencauche"
+    <Sheet open={open} onClose={cerrar} title="Generar orden de reencauche"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={enviando}>Cancelar</Button>
+          <Button variant="secondary" onClick={cerrar} disabled={enviando}>Cancelar</Button>
           <Button variant="primary" onClick={generar} loading={enviando} disabled={!proveedor}>Generar orden</Button>
         </>
       }>
@@ -328,6 +337,7 @@ export function DespacharReformadoraSheet({ open, onClose, onHecho }: { open: bo
   const toast = useToast();
   const qc = useQueryClient();
   const ordenes = useOrdenesReencauche(open);
+  const proveedores = useProveedores();
   const [ocId, setOcId] = useState('');
   const [guia, setGuia] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -339,6 +349,8 @@ export function DespacharReformadoraSheet({ open, onClose, onHecho }: { open: bo
   const listas = lista.filter(o => o.aprobada && o.pendientes > 0);
   const esperando = lista.filter(o => !o.aprobada && o.pendientes > 0);
   const elegida = listas.find(o => o.oc_id === ocId) ?? null;
+  // RUC de la reformadora de la orden (por su nombre), para sugerir sus GRE
+  const rucElegida = elegida ? (proveedores.data ?? []).find(x => x.nombre.trim().toUpperCase() === elegida.proveedor.trim().toUpperCase())?.ruc ?? null : null;
 
   async function despachar() {
     if (!elegida) { setError('Elige una orden aprobada.'); return; }
@@ -389,9 +401,7 @@ export function DespacharReformadoraSheet({ open, onClose, onHecho }: { open: bo
               )}
             </Field>
           )}
-          <Field label="Guía de remisión">
-            {p => <TextInput {...p} value={guia} placeholder="Ej: T001-00045" onChange={e => setGuia(e.target.value)} />}
-          </Field>
+          <CampoGuiaGre value={guia} onChange={setGuia} ruc={rucElegida} nombre={elegida?.proveedor} />
           {esperando.length > 0 && (
             <p className="t-callout c-secondary" style={{ margin: 0 }}>
               Esperando aprobación: {esperando.map(o => `${o.oc_id} (${o.pendientes})`).join(', ')}.

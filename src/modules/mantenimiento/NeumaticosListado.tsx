@@ -106,7 +106,7 @@ const PROVISIONAL = 'Código provisional';
 // Movimientos por lote que ya existen en el servidor (routes/neumaticos-ciclo.js, sección 5b)
 const LOTE_REFORMA: AccionLote = {
   titulo: 'Enviar a reforma', ruta: '/neumaticos/marcar-reforma', boton: 'Enviar a reforma',
-  texto: 'Pasan al Retén (1146) como «Enviar para reforma», listas para su orden de reencauche. Las que ya tienen 3 reencauches (R3) no se pueden enviar.',
+  texto: 'Pasan al Retén (1146) como «Enviar para reforma». Luego se despachan a la reformadora para su evaluación, y la orden de reencauche se genera solo por las aptas. Las que ya tienen 3 reencauches (R3) no se pueden enviar.',
   hecho: n => `${n} ${n === 1 ? 'llanta enviada' : 'llantas enviadas'} a reforma`,
 };
 const LOTE_DESCARTE: AccionLote = {

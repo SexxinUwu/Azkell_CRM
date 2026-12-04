@@ -1,6 +1,6 @@
 // Hoja de confirmación de un movimiento de llantas: dice qué pasa antes de ejecutarlo y pide los datos que faltan.
 import { useState, type ReactNode } from 'react';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, TriangleAlert } from 'lucide-react';
 import { Sheet } from '../../core/ui/Sheet';
 import { Button } from '../../core/ui/Button';
 import { Notice } from '../../core/ui/Display';
@@ -9,7 +9,8 @@ import { SegmentedControl } from '../../core/ui/SegmentedControl';
 import { decimalInput, digitsInput, parseDecimal } from '../../core/ui/forms';
 import { errorMessage } from '../../core/api/client';
 import { haptic } from '../../core/lib/haptics';
-import type { LlantaTablero } from './neumaticos-tablero-tipos';
+import { hoyLima } from '../../core/lib/format';
+import type { LlantaTablero, TableroPlaca } from './neumaticos-tablero-tipos';
 import { ejecutarIntercambio, ejecutarMovimiento, ejecutarRegreso, tituloLlanta, vidaSiguiente, vidaTexto, type DestinoRetiro, type ResultadoReencauche } from './ntb-api';
 
 export type Propuesta =
@@ -43,6 +44,8 @@ interface Props {
   kmSugerido?: string;
   /** Unidad sin odómetro (remolque, semirremolque, carreta): no se pide kilometraje y el movimiento se registra con el km de montaje */
   sinOdometro?: boolean;
+  /** Último km conocido de la unidad: avisa si el que se escribe es mucho menor o demasiado mayor */
+  kmReferencia?: TableroPlaca['km_referencia'];
   /** `deshacer`: solo cuando se envió una llanta a reforma o descarte (para ofrecer volver atrás) */
   onHecho: (mensaje: string, deshacer?: { codigo: string; posicion: string; km: number; destino: 'reforma' | 'descarte' }) => void;
 }
@@ -58,6 +61,27 @@ const TITULOS: Record<Propuesta['clase'], string> = {
   regreso: 'Regresar a la unidad',
 };
 
+/** Un camión no recorre más de esto por día; con menos de 5 000 km de margen saltaría con cualquier viaje largo */
+const KM_POR_DIA = 1200;
+const KM_MARGEN_MAYOR = 5000;
+/** Un km un poco menor al del GPS es normal (el GPS y el tablero no miden igual); más que esto ya es un error de tipeo */
+const KM_MARGEN_MENOR = 500;
+
+/** Aviso (no bloquea) si el km escrito está fuera de lo esperado frente al último km conocido de la unidad */
+export function avisoKilometraje(valor: string, ref: TableroPlaca['km_referencia']): string | null {
+  const n = Number(valor);
+  if (!valor || !Number.isFinite(n) || n <= 0 || !ref || !(ref.km > 0)) return null;
+  const fmt = (x: number) => x.toLocaleString('es-PE');
+  const [a, m, d] = ref.fecha.split('-');
+  const origen = `${fmt(ref.km)} km el ${d}/${m}/${a}, ${ref.fuente === 'gps' ? 'según el GPS' : 'en el último movimiento de llantas'}`;
+  if (n < ref.km - KM_MARGEN_MENOR) return `Son ${fmt(ref.km - n)} km menos que el último registrado (${origen}). Revisa el número.`;
+  const dias = Math.max(1, Math.round((Date.parse(hoyLima()) - Date.parse(ref.fecha)) / 86_400_000));
+  if (n > ref.km + Math.max(KM_MARGEN_MAYOR, dias * KM_POR_DIA)) {
+    return `Son ${fmt(n - ref.km)} km más que el último registrado (${origen}), en ${dias} ${dias === 1 ? 'día' : 'días'}. Revisa el número.`;
+  }
+  return null;
+}
+
 /** Kilometraje entero de la unidad; si la llanta ya estuvo montada no puede ser menor a su montaje */
 function kilometraje(valor: string, minimo: number | null): number {
   const limpio = valor.trim();
@@ -71,7 +95,7 @@ function Resumen({ children }: { children: ReactNode }) {
   return <div className="ntb-resumen">{children}</div>;
 }
 
-export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puedeBaja, onClose, onHecho, kmSugerido, sinOdometro = false }: Props) {
+export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puedeBaja, onClose, onHecho, kmSugerido, sinOdometro = false, kmReferencia }: Props) {
   // Sin odómetro no hay lectura que pedir: se usa el km de montaje (o 0), así el recorrido de la llanta queda en 0 y no se inventa
   const kmDe = (minimo: number | null) => (sinOdometro ? (minimo ?? 0) : kilometraje(km, minimo));
   // Toda llanta retirada pasa por el Retén: puede quedar ahí disponible, ir a reforma o esperar su descarte
@@ -98,9 +122,15 @@ export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puede
   const pideMotivoDescarte = propuesta.clase === 'descarte' || (propuesta.clase === 'intercambio' && destino === 'descarte');
   const bloqueada = propuesta.clase === 'retorno' ? (resultado === 'aprobada' && !sigueVida) : propuesta.clase === 'intercambio' && !destinoValido;
 
+  const pideKm = !sinOdometro && (propuesta.clase === 'instalar' || propuesta.clase === 'rotacion' || propuesta.clase === 'regreso' || propuesta.clase === 'intercambio' || propuesta.clase === 'reforma' || propuesta.clase === 'descarte');
+  const avisoKm = pideKm ? avisoKilometraje(km, kmReferencia) : null;
+
   async function confirmar() {
     setError(null);
     if (pideMotivoDescarte && motivo.trim().length < 5) { setError('Escribe el motivo del descarte (por ejemplo: banda rota, corte lateral).'); return; }
+    if (avisoKm && !window.confirm(`${avisoKm}
+
+¿Guardar con ${Number(km).toLocaleString('es-PE')} km de todas formas?`)) return;
     setEnviando(true);
     try {
       let mensaje = '';
@@ -249,6 +279,7 @@ export function MovimientoSheet({ open, propuesta, placa, puedeReencauche, puede
             )}
           </Field>
         )}
+        {avisoKm && <Notice tone="accent" icon={<TriangleAlert size={16} />}>{avisoKm}</Notice>}
 
         {pideMotivoDescarte && (
           <Field label="Motivo del descarte">
