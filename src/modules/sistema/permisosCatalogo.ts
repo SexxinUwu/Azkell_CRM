@@ -21,6 +21,7 @@ export const MODULOS_PERMISO: ModuloPermiso[] = [
   { grupo: 'OPERACIONES', key: 'op_guias_remision', nombre: 'Guías de Remisión', desc: 'Control de guías y carga SUNAT', lcad: true },
   { grupo: 'OPERACIONES', key: 'combustible_vales', nombre: 'Vales de Combustible', desc: 'Control y sincronización de vales. Ver también permite consultar las estaciones de servicio en el Directorio; Crear y Editar, administrarlas en Terceros', lcad: true },
   { grupo: 'OPERACIONES', key: 'combustible_analisis', nombre: 'Análisis de Combustible (D2)', desc: 'Tabla dinámica por viaje y rendimiento D2', lcad: true },
+  { grupo: 'OPERACIONES', key: 'combustible_obs', nombre: 'Combustible: observación de auditoría', desc: 'Editar = escribir la observación de cada viaje en el análisis de combustible y urea, también en viajes CONFORME. Quien solo tiene Editar en el análisis cambia el estado, pero no escribe observaciones', lcad: true },
   { grupo: 'OPERACIONES', key: 'urea_analisis', nombre: 'Análisis de Urea', desc: 'Tabla dinámica por viaje y consumo Urea', lcad: true },
   { grupo: 'FLOTA', key: 'disponibilidad', nombre: 'Disponibilidad', desc: 'Disponibilidad operativa', lcad: true },
   { grupo: 'FLOTA', key: 'gps', nombre: 'GPS / Ubicación', desc: 'Visualización en tiempo real', lcad: false },

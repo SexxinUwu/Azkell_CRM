@@ -2464,6 +2464,11 @@ module.exports = function (db, broadcast, logAudit) {
         } catch { return false; }
     };
 
+    const permisosDe = (req) => {
+        const u = req.user || {};
+        try { return (typeof u.permisos === 'string' ? JSON.parse(u.permisos || '{}') : (u.permisos || {})) || {}; } catch { return {}; }
+    };
+
     // POST /api/combustible/auditar-viaje
     // Catálogo de motivos de la auditoría (Observado). Sin la migración 20 devuelve la lista inicial.
     const MOTIVOS_INICIALES = ['ROBO DE COMBUSTIBLE', 'MAL MANEJO', 'CONSUMO ALTO SIN JUSTIFICACIÓN', 'VALE O DATO INCONSISTENTE', 'DESVÍO DE RUTA', 'FALLA MECÁNICA', 'OTRO'];
@@ -2515,9 +2520,27 @@ module.exports = function (db, broadcast, logAudit) {
             const usuario = (req.user && (req.user.username || req.user.nombre)) || req.body.usuario || 'Auditor';
 
             // Un viaje CONFORME queda bloqueado: solo un administrador puede volver a cambiarlo
-            const [previa] = await tdb.query('SELECT estado_auditoria FROM combustible_auditoria_viajes WHERE modulo = ? AND viaje = ? LIMIT 1', [moduloAuditoria, rawViaje]);
-            if (previa[0] && String(previa[0].estado_auditoria).toUpperCase() === 'CONFORME' && !esAdministrador(req)) {
-                return res.status(403).json({ ok: false, error: 'Este viaje ya está CONFORME: solo un administrador puede cambiarlo.' });
+            // Estado y motivos: Editar en el análisis (CONFORME, solo el administrador). Observación: permiso «combustible_obs», también en CONFORME.
+            const [previa] = await tdb.query('SELECT * FROM combustible_auditoria_viajes WHERE modulo = ? AND viaje = ? LIMIT 1', [moduloAuditoria, rawViaje]);
+            const ant = previa[0] || null;
+            const estAnt = ant ? String(ant.estado_auditoria || 'PENDIENTE').toUpperCase() : 'PENDIENTE';
+            let motAnt = [];
+            try { motAnt = ant && ant.motivos ? (typeof ant.motivos === 'string' ? JSON.parse(ant.motivos) : ant.motivos) : []; } catch { motAnt = []; }
+            const cambiaEstado = est !== estAnt || JSON.stringify([...listaMotivos].sort()) !== JSON.stringify([...(Array.isArray(motAnt) ? motAnt : [])].sort());
+            const cambiaObs = obs !== String((ant && ant.observacion) || '').trim();
+            const admin = esAdministrador(req);
+            const pu = permisosDe(req);
+            const puede = (m) => !!(pu[m] && (pu[m].e === 1 || pu[m].e === true));
+            if (cambiaEstado && !admin) {
+                if (!puede('combustible_analisis') && !puede('urea_analisis')) {
+                    return res.status(403).json({ ok: false, error: 'No tienes permiso para cambiar el estado de la auditoría.' });
+                }
+                if (estAnt === 'CONFORME') {
+                    return res.status(403).json({ ok: false, error: 'Este viaje ya está CONFORME: solo un administrador puede cambiarlo.' });
+                }
+            }
+            if (cambiaObs && !admin && !puede('combustible_obs')) {
+                return res.status(403).json({ ok: false, error: 'No tienes permiso para escribir observaciones de auditoría.' });
             }
 
             const sqlAudit = `

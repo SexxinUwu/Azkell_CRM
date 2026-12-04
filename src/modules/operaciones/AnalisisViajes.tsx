@@ -327,15 +327,14 @@ function useGuardarAuditoria(modulo: string, usuario: string) {
   });
 }
 
-// Observación que se guarda al salir del campo; se bloquea cuando el viaje está CONFORME (igual que el clásico)
-function ObsInput({ viaje, estado, valor, puedeAuditar, onGuardar }: {
-  viaje: string; estado: string; valor: string; puedeAuditar: boolean; onGuardar: (viaje: string, estado: string, obs: string) => Promise<unknown>;
+// Observación que se guarda al salir del campo: solo con el permiso «combustible_obs» (también en viajes CONFORME)
+function ObsInput({ viaje, estado, valor, puedeObservar, onGuardar }: {
+  viaje: string; estado: string; valor: string; puedeObservar: boolean; onGuardar: (viaje: string, estado: string, obs: string) => Promise<unknown>;
 }) {
   const [v, setV] = useState(valor);
   const [ok, setOk] = useState(false);
   useEffect(() => { setV(valor); }, [valor]);
-  const { permissions } = useAuth();
-  const bloqueado = !puedeAuditar || (estado === 'CONFORME' && !permissions.has(ADMIN));
+  const bloqueado = !puedeObservar;
   const guardar = async () => {
     if (bloqueado || v.trim() === (valor ?? '').trim()) return;
     try { await onGuardar(viaje, estado, v.trim()); setOk(true); window.setTimeout(() => setOk(false), 2000); } catch { /* el aviso lo da el hook */ }
@@ -675,6 +674,7 @@ export function AnalisisViajes({ producto }: { producto: 'combustible' | 'urea' 
   const t = trips.find(x => claveFila(x) === abierto) ?? null;
   const Icono = urea ? Droplets : Fuel;
   const puedeAuditar = can('combustible_analisis.editar', 'urea_analisis.editar');
+  const puedeObservar = can('combustible_obs.editar');
   // Un viaje CONFORME queda bloqueado para todos menos el administrador (el servidor también lo valida)
   const { permissions } = useAuth();
   const esAdmin = permissions.has(ADMIN);
@@ -905,7 +905,7 @@ export function AnalisisViajes({ producto }: { producto: 'combustible' | 'urea' 
                     </span>
                   </Celda>,
                 ];
-                if (mostrarObs) celdas.push(<Celda key="obs"><ObsInput viaje={x.viaje} estado={x.estadoAuditoria} valor={x.observacionAuditoria || ''} puedeAuditar={puedeAuditar} onGuardar={guardar} /></Celda>);
+                if (mostrarObs) celdas.push(<Celda key="obs"><ObsInput viaje={x.viaje} estado={x.estadoAuditoria} valor={x.observacionAuditoria || ''} puedeObservar={puedeObservar} onGuardar={guardar} /></Celda>);
                 celdas.push(
                   <Celda key="viaje" mono>
                     {!urea && (
@@ -991,7 +991,7 @@ export function AnalisisViajes({ producto }: { producto: 'combustible' | 'urea' 
       </div>
 
       {canActivo && !urea && <PanelCan filas={gps.filas} total={gps.total} listos={gps.listos} cargando={gps.cargando} sinDatos={gps.sinDatos} errores={gps.errores} reintentar={gps.reintentar} items={itemsCan} />}
-      <DetalleViaje trip={t} urea={urea} puedeAuditar={puedeAuditar} guardar={guardar} pedirMotivos={pedirMotivos} analisis={t ? analisis.get(claveFila(t)) : undefined} gpsLote={(t ? gps.lote[claveFila(t)] : undefined)?.data ?? null} conRpm={esMarsisa && !urea} onClose={() => setAbierto(null)} cifras={cifras} />
+      <DetalleViaje trip={t} urea={urea} puedeAuditar={puedeAuditar} puedeObservar={puedeObservar} guardar={guardar} pedirMotivos={pedirMotivos} analisis={t ? analisis.get(claveFila(t)) : undefined} gpsLote={(t ? gps.lote[claveFila(t)] : undefined)?.data ?? null} conRpm={esMarsisa && !urea} onClose={() => setAbierto(null)} cifras={cifras} />
       <MotivosAuditoriaSheet abierto={!!motivoPara} viaje={motivoPara?.viaje ?? ''} inicial={motivoPara?.inicial ?? []} onClose={() => setMotivoPara(null)}
         onGuardar={async motivos => { if (motivoPara) { await guardar(motivoPara.viaje, 'OBSERVADO', motivoPara.obs, motivos); setMostrarObs(true); haptic('success'); } }} />
       <FiltrosAnalisisSheet open={filtrando} onClose={() => setFiltrando(false)} filtros={filtros} onChange={setFiltros} opciones={opciones} resultado={visibles.length} urea={urea} />
@@ -1040,8 +1040,8 @@ function FilaViaje({ abierta, onAbrir, seleccionada, celdas, tramos }: {
   );
 }
 
-function DetalleViaje({ trip: t, urea, puedeAuditar, guardar, pedirMotivos, analisis: a, gpsLote, conRpm, onClose, cifras }: {
-  trip: Trip | null; urea: boolean; puedeAuditar: boolean; guardar: (viaje: string, estado: string, obs: string, motivos?: string[]) => Promise<unknown>; pedirMotivos: (t: Trip) => void;
+function DetalleViaje({ trip: t, urea, puedeAuditar, puedeObservar, guardar, pedirMotivos, analisis: a, gpsLote, conRpm, onClose, cifras }: {
+  trip: Trip | null; urea: boolean; puedeAuditar: boolean; puedeObservar: boolean; guardar: (viaje: string, estado: string, obs: string, motivos?: string[]) => Promise<unknown>; pedirMotivos: (t: Trip) => void;
   analisis: AnalisisViaje | undefined; gpsLote: TelemetriaWialon | null; conRpm: boolean; onClose: () => void;
   cifras: (t: Trip) => { galones: number; gasto: number; rendimiento: number };
 }) {
@@ -1116,7 +1116,7 @@ function DetalleViaje({ trip: t, urea, puedeAuditar, guardar, pedirMotivos, anal
             </Field>
           )}
           <Field label="Observación" hint={guardado ? 'Guardado' : t.usuarioAuditoria ? `Última revisión: ${t.usuarioAuditoria}` : 'Se guarda al salir del campo'}>
-            {p => <TextInput {...p} value={obs} onChange={e => setObs(e.target.value)} onBlur={() => { if (!bloqueado && obs.trim() !== (t.observacionAuditoria || '').trim()) guardarAhora(estado, obs); }} disabled={bloqueado} />}
+            {p => <TextInput {...p} value={obs} onChange={e => setObs(e.target.value)} onBlur={() => { if (puedeObservar && obs.trim() !== (t.observacionAuditoria || '').trim()) guardarAhora(estado, obs); }} disabled={!puedeObservar} />}
           </Field>
         </div>
       </div>

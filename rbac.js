@@ -318,7 +318,7 @@ module.exports = function globalRBAC(req, res, next) {
         }
         // Claves del catálogo: vales y estaciones = combustible_vales; análisis, auditoría y matriz = combustible_analisis (urea también en el análisis)
         if (req.method === 'PATCH') accion = 'e'; // PATCH no está en methodMap: un cambio de estado es una edición
-        if (path === '/combustible/auditar-viaje') { mod = ['combustible_analisis', 'urea_analisis']; accion = 'e'; }
+        if (path === '/combustible/auditar-viaje') { mod = ['combustible_analisis', 'urea_analisis', 'combustible_obs']; accion = 'e'; } // la ruta valida qué cambia cada uno
         else if (path === '/combustible/wialon-telemetria-batch') { mod = ['combustible_analisis', 'urea_analisis']; accion = 'l'; } // consulta, no guarda
         else if (path.startsWith('/combustible/matriz')) mod = ['combustible_analisis'];
         // Catálogos del formulario de vales (estaciones, choferes, etc.): los lee quien trabaja vales o análisis
