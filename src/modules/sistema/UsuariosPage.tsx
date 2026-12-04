@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, SearchX, Trash2 } from 'lucide-react';
 import { Button, PageLoader } from '../../core/ui/Button';
@@ -246,8 +246,22 @@ export function UsuariosPage() {
     }
   }
 
-  const conAcceso = visibles.filter(usuarioActivo);
-  const sinAcceso = visibles.filter(u => !usuarioActivo(u));
+  // Segmentado por rol: una sección por rol en el orden de Roles; dentro, primero quienes tienen acceso
+  const porRol = useMemo(() => {
+    const secciones = new Map<string, { clave: string; nombre: string; color: string | null; personas: Usuario[] }>();
+    roles.forEach(r => secciones.set(`id:${r.id}`, { clave: `id:${r.id}`, nombre: r.nombre, color: r.color ?? null, personas: [] }));
+    visibles.forEach(u => {
+      const rol = roles.find(r => String(r.id) === String(u.rol_id ?? ''));
+      const nombre = rol?.nombre ?? (String(u.rol ?? '').trim() || 'Sin rol');
+      const clave = rol ? `id:${rol.id}` : `nombre:${nombre}`;
+      if (!secciones.has(clave)) secciones.set(clave, { clave, nombre, color: typeof u.rol_color === 'string' ? u.rol_color : null, personas: [] });
+      secciones.get(clave)!.personas.push(u);
+    });
+    const porNombre = (a: Usuario, b: Usuario) => String(a.nombre ?? a.correo ?? '').localeCompare(String(b.nombre ?? b.correo ?? ''), 'es');
+    return [...secciones.values()]
+      .filter(s => s.personas.length > 0)
+      .map(s => ({ ...s, personas: [...s.personas].sort((a, b) => Number(usuarioActivo(b)) - Number(usuarioActivo(a)) || porNombre(a, b)) }));
+  }, [visibles, roles]);
 
   // RENIEC: al escribir un DNI de 8 dígitos se completa el nombre, como en la versión actual.
   // Si el correo está vacío, sugiere el DNI como usuario de acceso.
@@ -309,28 +323,31 @@ export function UsuariosPage() {
                 </EmptyState>
               ) : (
               <div>
-                {[{ titulo: 'Con acceso', grupo: conAcceso }, { titulo: 'Sin acceso', grupo: sinAcceso }]
-                  .filter(s => s.grupo.length > 0)
-                  .map(s => (
-                    <div key={s.titulo}>
-                      <div className="list__header">{s.titulo} · {s.grupo.length}</div>
+                {porRol.map(s => {
+                  const sinAcceso = s.personas.filter(u => !usuarioActivo(u)).length;
+                  return (
+                    <section key={s.clave} className="usr-seccion" style={{ '--rol': s.color ?? 'var(--label-3)' } as CSSProperties}>
+                      <div className="usr-seccion__cab">
+                        <span className="usr-seccion__punto" aria-hidden />
+                        <b>{s.nombre}</b>
+                        <small>{s.personas.length}{sinAcceso ? ` · ${sinAcceso} sin acceso` : ''}</small>
+                      </div>
                       <div className="list">
-                        {s.grupo.map((u, i) => {
+                        {s.personas.map((u, i) => {
                           const id = usuarioId(u);
                           const correo = String(u.correo ?? u.email ?? '—');
                           const nombre = String(u.nombre ?? u.nombre_completo ?? correo);
-                          const rol = String(u.rol ?? '');
-                          const colorRol = roles.find(r => r.nombre === rol)?.color
-                            ?? (typeof u.rol_color === 'string' ? u.rol_color : null);
                           return (
                             <UsuarioFila key={id || i} nombre={nombre} correo={correo} cargo={String(u.cargo ?? '')}
-                              rol={rol} rolColor={colorRol} activo={usuarioActivo(u)} ocupado={toggling === id}
+                              rol={String(u.rol ?? '')} rolColor={s.color} activo={usuarioActivo(u)} ocupado={toggling === id}
+                              mostrarRol={String(u.rol ?? '') !== s.nombre}
                               onEditar={() => abrirEditar(u)} onCambiarEstado={() => setConfirmToggle(u)} />
                           );
                         })}
                       </div>
-                    </div>
-                  ))}
+                    </section>
+                  );
+                })}
               </div>
               )}
               </div>
