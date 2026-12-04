@@ -143,7 +143,7 @@ export function PlanoTecnico({ configuracion, llantas, activa, sobre, camion = f
           mueve = { dx: p.x - r.x, dy: p.y - r.y };
         }
         return (
-          <g key={r.pos} className="nv3-plano__mov" style={{
+          <g key={r.pos} className="nv3-plano__mov" data-ntb-llevada={llevada ? '' : undefined} style={{
             transform: llevada ? `translate(${mueve.dx}px, ${mueve.dy}px) scale(1.1)` : 'translate(0px, 0px) scale(1)',
             transition: llevada ? 'none' : 'transform 460ms cubic-bezier(0.2, 1.25, 0.4, 1)',
             pointerEvents: llevada ? 'none' : undefined,
@@ -153,7 +153,8 @@ export function PlanoTecnico({ configuracion, llantas, activa, sobre, camion = f
           <g data-ntb-pos={r.pos} className={`nv3-plano__llanta${esActiva ? ' nv3-plano__llanta--activa' : ''}${esDestino ? ' nv3-plano__llanta--destino' : ''}${anim ? ' pt-llanta' : ''}`} style={d(750 + idx * 70)}
             aria-label={`Llanta ${r.pos}: ${dato ? 'montada' : 'libre'}`} role="button" tabIndex={-1}>
             {/* Zona de toque: todo el recuadro de la posición (y un margen para el dedo) responde, no solo el borde de una posición vacía sin relleno */}
-            <rect className="nv3-plano__toque" x={r.x - w / 2 - 5} y={r.y - h / 2 - 5} width={w + 10} height={h + 10} rx={8} fill="transparent" stroke="none" pointerEvents="all" />
+            {/* La llanta que se lleva no recibe el puntero: así lo que hay debajo (otra posición o una zona) es el destino */}
+            <rect className="nv3-plano__toque" x={r.x - w / 2 - 5} y={r.y - h / 2 - 5} width={w + 10} height={h + 10} rx={8} fill="transparent" stroke="none" pointerEvents={llevada ? 'none' : 'all'} />
             <rect className="nv3-plano__marco" x={r.x - w / 2 - 6} y={r.y - h / 2 - 6} width={w + 12} height={h + 12} rx={9} />
             {dato ? (
               <>

@@ -33,7 +33,8 @@ export function posicionDeEvento(e: { target: EventTarget | null; clientX: numbe
 
 /** Destino bajo un punto de la pantalla (o null). Dentro del lienzo 3D (data-nv3) se pregunta a la sonda. */
 export function destinoBajo(x: number, y: number, sonda?: SondaPosicion | null): Destino | null {
-  const el = document.elementFromPoint(x, y);
+  // Lo primero bajo el puntero que no sea la llanta que se está llevando (por si algún trazo suyo todavía recibe el puntero)
+  const el = document.elementsFromPoint(x, y).find(n => !n.closest('[data-ntb-llevada]')) ?? null;
   if (!el) return null;
   const zona = el.closest<HTMLElement>('[data-ntb-zona]');
   if (zona?.dataset.ntbZona === 'bodega') return { tipo: 'bodega' };
