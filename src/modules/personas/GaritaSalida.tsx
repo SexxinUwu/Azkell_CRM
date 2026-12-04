@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowLeftRight, Check, ChevronDown, CircleAlert, ClipboardCheck, Info, MapPin, Network, PenLine, Repeat, ShieldCheck, Truck, X } from 'lucide-react';
 import { Button } from '../../core/ui/Button';
+import { Combobox, type ComboboxOption } from '../../core/ui/Combobox';
 import { useToast } from '../../core/ui/Toast';
 import { api, errorMessage } from '../../core/api/client';
 import { useAuth } from '../../core/auth/AuthProvider';
 import { haptic } from '../../core/lib/haptics';
 import type { FirmaHandle } from '../inspecciones/Firma';
 import { FirmaPar, FotosEvidencia, hayObservado, subirFotosGarita, useTemplateGarita, type ValoresChk } from './garitaComponentes';
-import { cabeceraEmpresa, existePlaca, limpiarPlaca, marcaTiempo, type Recursos, type Registro, type TipoSalida } from './garitaBase';
+import { cabeceraEmpresa, empresaCoincide, empresaDePlaca, existePlaca, limpiarPlaca, marcaTiempo, type Recursos, type Registro, type TipoSalida } from './garitaBase';
 import { ChecklistEvidenciasSheet, DocsItems, IconoTipo, resumenInspeccion, useDocsPlaca } from './garitaPiezas';
 
 // ── ¿A qué destino sale la unidad hoy? ──
@@ -121,19 +122,27 @@ export function GaritaSalida({ tipo, empresa, registros, recursos, onVolver, onC
     return (q ? todos.filter(v => [numViaje(v), v.placa_tracto, v.placa_remolque || v.placa_carreta, v.conductor, v.ruta || v.destino].some(x => String(x ?? '').toUpperCase().includes(q))) : todos).slice(0, 50);
   }, [viajes.data, viajeTxt]);
 
-  // Sugerencias: tractos de la empresa activa; carretas de todas las empresas
+  // Tractos: solo los de la empresa activa (nunca los de otra). Carretas: de todas, se comparten entre empresas
   const tractos = useMemo(() => {
     if (!recursos) return [];
-    if (empresa !== 'TODAS') {
-      const k = Object.keys(recursos.tractosPorEmpresa ?? {}).find(x => limpiarPlaca(x).includes(limpiarPlaca(empresa)) || limpiarPlaca(empresa).includes(limpiarPlaca(x)));
-      const lista = k ? recursos.tractosPorEmpresa[k] : [];
-      if (lista?.length) return lista;
-      const k2 = Object.keys(recursos.placasPorEmpresa ?? {}).find(x => limpiarPlaca(x).includes(limpiarPlaca(empresa)) || limpiarPlaca(empresa).includes(limpiarPlaca(x)));
-      if (k2 && recursos.placasPorEmpresa[k2]?.length) return recursos.placasPorEmpresa[k2];
-    }
-    return recursos.placas ?? [];
+    if (empresa === 'TODAS') return Object.values(recursos.tractosPorEmpresa ?? {}).flat();
+    return Object.entries(recursos.tractosPorEmpresa ?? {}).filter(([emp]) => empresaCoincide(emp, empresa)).flatMap(([, l]) => l);
   }, [recursos, empresa]);
   const carretas = recursos?.carretasGlobales?.length ? recursos.carretasGlobales : (recursos?.placas ?? []);
+  const opciones = (lista: string[], actual: string, detalle?: (x: string) => string | undefined): ComboboxOption[] =>
+    Array.from(new Set([...lista, ...(actual ? [actual] : [])].map(x => String(x).trim()).filter(Boolean)))
+      .map(x => ({ value: x, label: x, description: detalle?.(x) }));
+  const opcTractos = useMemo(() => opciones(tractos, placa, empresa === 'TODAS' ? x => empresaDePlaca(x, recursos) || undefined : undefined),
+    [tractos, placa, empresa, recursos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const opcCarretas = useMemo(() => opciones(carretas, carreta, x => empresaDePlaca(x, recursos) || undefined), [carretas, carreta, recursos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const opcConductores = useMemo(() => opciones(recursos?.conductores ?? [], conductor), [recursos?.conductores, conductor]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** El tracto define la empresa: con una empresa elegida no se autoriza la salida de un tracto de otra */
+  const tractoAjeno = (p: string) => {
+    if (empresa === 'TODAS' || limpiarPlaca(p).length < 4) return null;
+    const emp = empresaDePlaca(p, recursos);
+    return emp && !empresaCoincide(emp, empresa) ? emp : null;
+  };
+  const ajeno = tractoAjeno(placa);
 
   const placaOk = placa.trim().length >= 4 ? existePlaca(placa, recursos) : null;
   const carretaOk = carreta.trim().length >= 4 ? existePlaca(carreta, recursos) : null;
@@ -188,6 +197,7 @@ export function GaritaSalida({ tipo, empresa, registros, recursos, onVolver, onC
     const falla = (campo: string, msg: string) => { setMalo(campo); toast(msg, 'error'); haptic('warning'); };
     if (!p) return falla('placa', 'Por favor, ingresa la Placa del Tracto');
     if (!existePlaca(p, recursos)) return falla('placa', `La Placa de Tracto "${p}" no existe en el maestro de flota. Debe ser una placa registrada en el sistema.`);
+    if (tractoAjeno(p)) return falla('placa', `El tracto ${p} es de ${tractoAjeno(p)}. Desde ${empresa} solo se registran salidas de sus propios tractos.`);
     if (c && !existePlaca(c, recursos)) return falla('carreta', `La Placa de Carreta "${c}" no existe en el maestro de flota. Verifique que esté bien escrita o regístrela previamente.`);
     if (!cond) return falla('conductor', 'Por favor, ingresa el Conductor Asignado');
     if (!dest) {
@@ -256,27 +266,26 @@ export function GaritaSalida({ tipo, empresa, registros, recursos, onVolver, onC
           </div>
         </div>
       )}
-      <datalist id="gar-tractos">{tractos.slice(0, 400).map(x => <option key={x} value={x} />)}</datalist>
-      <datalist id="gar-carretas">{carretas.slice(0, 400).map(x => <option key={x} value={x} />)}</datalist>
-      <datalist id="gar-conductores">{(recursos?.conductores ?? []).slice(0, 400).map(x => <option key={x} value={x} />)}</datalist>
       <div className="gar-fila2 gar-campo">
         <div>
           <label className="gar-etq" htmlFor="gar-placa">Placa Tracto <b>*</b></label>
-          <input id="gar-placa" className={clase('placa', placaOk === null ? undefined : placaOk)} list="gar-tractos" value={placa} placeholder="Ej. A1B-891" autoComplete="off"
-            onChange={e => { setPlaca(e.target.value.toUpperCase()); setMalo(null); }} />
+          <Combobox id="gar-placa" aria-invalid={malo === 'placa' || placaOk === false || !!ajeno} options={opcTractos} value={placa || null}
+            placeholder={tractos.length ? 'Busca el tracto…' : 'Esta empresa no tiene tractos registrados'}
+            onChange={v => { setPlaca((v ?? '').toUpperCase()); setMalo(null); }} />
+          {ajeno && <div className="c-rojo" style={{ fontWeight: 700, fontSize: '0.8125rem', marginTop: 4 }}>Este tracto es de {ajeno}: no puede salir desde {empresa}.</div>}
         </div>
         <div>
           <label className="gar-etq" htmlFor="gar-carreta">Placa Carreta (Opcional)</label>
-          <input id="gar-carreta" className={clase('carreta', carretaOk === null ? undefined : carretaOk)} list="gar-carretas" value={carreta} placeholder="Ej. T3X-998" autoComplete="off"
-            onChange={e => { setCarreta(e.target.value.toUpperCase()); setMalo(null); }} />
+          <Combobox id="gar-carreta" aria-invalid={malo === 'carreta' || carretaOk === false} options={opcCarretas} value={carreta || null} placeholder="Busca la placa (opcional)…"
+            onChange={v => { setCarreta((v ?? '').toUpperCase()); setMalo(null); }} />
         </div>
       </div>
       {docsBloque('DOCUMENTOS TRACTO', <Truck size={14} />, placa, docsT, placaOk)}
       {docsBloque('DOCUMENTOS CARRETA / REMOLQUE', <Truck size={14} />, carreta, docsC, carretaOk, true)}
       <div className="gar-campo">
         <label className="gar-etq" htmlFor="gar-conductor">Conductor Asignado <b>*</b></label>
-        <input id="gar-conductor" className={clase('conductor')} list="gar-conductores" value={conductor} placeholder="Nombre completo del conductor" autoComplete="off"
-          onChange={e => { setConductor(e.target.value.toUpperCase()); setMalo(null); }} />
+        <Combobox id="gar-conductor" aria-invalid={malo === 'conductor'} options={opcConductores} value={conductor || null} placeholder="Busca el conductor…"
+          onChange={v => { setConductor((v ?? '').toUpperCase()); setMalo(null); }} onCreate={t => { setConductor(t.trim().toUpperCase()); setMalo(null); }} createLabel="Usar" />
       </div>
       <div className="gar-fila2 gar-campo">
         <div>
