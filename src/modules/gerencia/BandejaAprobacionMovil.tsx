@@ -11,6 +11,7 @@ import { errorMessage } from '../../core/api/client';
 import { formatMoneda, formatSoles } from '../../core/lib/format';
 import { haptic } from '../../core/lib/haptics';
 import { useMediaQuery } from '../../core/lib/useMediaQuery';
+import { desgloseIgv } from '../almacen/entradaReglas';
 import { LlantasDeLinea, useLlantasReencauche } from '../almacen/LlantasReencaucheOrden';
 import { CLAVE_OC, categoriaOc, decidirOrden, type OrdenCompra } from './api';
 import { nombreLimpio, prioridadUrgente } from './presentacion';
@@ -90,15 +91,16 @@ function useContador(valor: number, ms = 700) {
   return v;
 }
 
-/** Fila de la lista: se toca para abrir; se desliza a la derecha para aprobar */
-function Fila({ o, puedeAprobar, onAbrir, onAprobar, indice, activa }: {
-  o: OrdenCompra; puedeAprobar: boolean; onAbrir: () => void; onAprobar: () => void; indice: number; activa: boolean;
+/** Fila de la lista: se toca para abrir; a la derecha aprueba, a la izquierda abre el rechazo */
+function Fila({ o, puedeAprobar, onAbrir, onAprobar, onRechazar, indice, activa }: {
+  o: OrdenCompra; puedeAprobar: boolean; onAbrir: () => void; onAprobar: () => void; onRechazar: () => void; indice: number; activa: boolean;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const g = useRef<{ x: number; y: number; dx: number; horizontal: boolean | null } | null>(null);
   const [dx, setDx] = useState(0);
   const urgente = prioridadUrgente(o.prioridad);
   const devuelta = categoriaOc(o.estado) === 'observada';
+  const UMBRAL = 96;
 
   function abajo(e: PE<HTMLButtonElement>) {
     g.current = { x: e.clientX, y: e.clientY, dx: 0, horizontal: null };
@@ -112,20 +114,30 @@ function Fila({ o, puedeAprobar, onAbrir, onAprobar, indice, activa }: {
       s.horizontal = Math.abs(mx) > Math.abs(my);
       if (s.horizontal) ref.current?.setPointerCapture(e.pointerId);
     }
-    if (s.horizontal) { s.dx = Math.max(0, mx); setDx(s.dx); }
+    if (s.horizontal) {
+      // Pasado el umbral la fila sigue, pero frenada (como en iOS)
+      const lim = (v: number) => (Math.abs(v) > UMBRAL ? Math.sign(v) * (UMBRAL + (Math.abs(v) - UMBRAL) * 0.5) : v);
+      if ((Math.abs(s.dx) < UMBRAL) !== (Math.abs(mx) < UMBRAL)) haptic('selection');
+      s.dx = mx;
+      setDx(lim(mx));
+    }
   }
   function arriba() {
     const s = g.current;
     g.current = null;
     if (!s) return;
-    if (s.horizontal && s.dx > 110) { setDx(600); haptic('success'); setTimeout(onAprobar, 180); return; }
+    if (s.horizontal && s.dx > UMBRAL) { setDx(700); haptic('success'); setTimeout(onAprobar, 200); return; }
+    if (s.horizontal && s.dx < -UMBRAL) { setDx(0); onRechazar(); return; }
     setDx(0);
     if (!s.horizontal) onAbrir();
   }
 
+  const lado = dx > 0 ? 'aprobar' : dx < 0 ? 'rechazar' : '';
   return (
     <li className={`bam-fila${activa ? ' is-activa' : ''}`} style={{ animationDelay: `${Math.min(indice, 10) * 45}ms` }}>
-      <span className="bam-fila__fondo" aria-hidden style={{ opacity: Math.min(1, dx / 110) }}><Check size={18} /> Aprobar</span>
+      <span className={`bam-fila__fondo bam-fila__fondo--${lado || 'nada'}`} aria-hidden style={{ opacity: Math.min(1, Math.abs(dx) / UMBRAL) }}>
+        {lado === 'rechazar' ? <><X size={18} /> Rechazar</> : <><Check size={18} /> Aprobar</>}
+      </span>
       <button ref={ref} type="button" className={`bam-fila__frente${dx ? ' is-arrastrando' : ''}`}
         style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
         onPointerDown={abajo} onPointerMove={mover} onPointerUp={arriba} onPointerCancel={() => { g.current = null; setDx(0); }}
@@ -140,17 +152,20 @@ function Fila({ o, puedeAprobar, onAbrir, onAprobar, indice, activa }: {
   );
 }
 
-/** Botón que se llena mientras se mantiene presionado: así no se aprueba por accidente */
-function MantenerParaAprobar({ onListo, disabled }: { onListo: () => void; disabled?: boolean }) {
+/** Aprobar: se mantiene presionado y se llena (así no se aprueba por accidente) */
+function BotonAprobar({ onListo, disabled }: { onListo: () => void; disabled?: boolean }) {
   const [k, setK] = useState(0);
+  const [pista, setPista] = useState(false);
   const raf = useRef(0);
   const listo = useRef(false);
+  const t0 = useRef(0);
   const empezar = () => {
     if (disabled) return;
     listo.current = false;
-    const t0 = performance.now();
+    setPista(false);
+    t0.current = performance.now();
     const paso = (t: number) => {
-      const p = Math.min(1, (t - t0) / 850);
+      const p = Math.min(1, (t - t0.current) / 700);
       setK(p);
       if (p < 1) raf.current = requestAnimationFrame(paso);
       else { listo.current = true; haptic('success'); onListo(); }
@@ -158,123 +173,213 @@ function MantenerParaAprobar({ onListo, disabled }: { onListo: () => void; disab
     haptic('selection');
     raf.current = requestAnimationFrame(paso);
   };
-  const soltar = () => { cancelAnimationFrame(raf.current); if (!listo.current) setK(0); };
+  const soltar = () => {
+    cancelAnimationFrame(raf.current);
+    if (listo.current) return;
+    // Un toque corto: se recuerda que hay que mantener
+    if (performance.now() - t0.current < 250) { setPista(true); haptic('warning'); }
+    setK(0);
+  };
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  useEffect(() => { if (!pista) return; const t = setTimeout(() => setPista(false), 1800); return () => clearTimeout(t); }, [pista]);
   return (
-    <button type="button" className={`bam-mantener${k > 0.5 ? ' is-lleno' : ''}`} disabled={disabled}
-      onPointerDown={empezar} onPointerUp={soltar} onPointerLeave={soltar} onPointerCancel={soltar}
+    <button type="button" className={`bam-aprobar${k > 0.45 ? ' is-lleno' : ''}${pista ? ' is-pista' : ''}`} disabled={disabled}
+      onPointerDown={empezar} onPointerUp={soltar} onPointerLeave={() => { if (k > 0) soltar(); }} onPointerCancel={soltar}
       onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); empezar(); } }}
       onKeyUp={e => { if (e.key === 'Enter' || e.key === ' ') soltar(); }}
       onContextMenu={e => e.preventDefault()}>
-      <span className="bam-mantener__relleno" style={{ width: `${k * 100}%` }} aria-hidden />
-      <span className="bam-mantener__txt">{k >= 1 ? 'Aprobada' : 'Mantén para aprobar'}</span>
+      <span className="bam-aprobar__relleno" style={{ width: `${k * 100}%` }} aria-hidden />
+      <span className="bam-aprobar__txt">
+        <span><Check size={18} aria-hidden /> {k >= 1 ? 'Aprobada' : 'Aprobar'}</span>
+        <small>Mantén presionado</small>
+      </span>
     </button>
   );
 }
 
-/** Hoja de una orden: lo esencial para decidir */
-function HojaOrden({ o, historial, puedeAccionar, onCerrar, onAprobar, onDevolver, onVerTodo, enviando }: {
-  o: OrdenCompra; historial: OrdenCompra[]; puedeAccionar: boolean; enviando: boolean;
-  onCerrar: () => void; onAprobar: () => void; onDevolver: (tipo: 'Observado' | 'Rechazado', texto: string) => void; onVerTodo: () => void;
+/** Una fila de dato, como en Ajustes del celular */
+function Dato({ k, v, mono }: { k: string; v: ReactNode; mono?: boolean }) {
+  if (v == null || v === '' || v === '—') return null;
+  return <div className="bam-dato"><span>{k}</span><strong className={mono ? 'bam-mono' : undefined}>{v}</strong></div>;
+}
+
+const fechaLarga = (f: string | null) => {
+  if (!f) return '';
+  const d = new Date(String(f).slice(0, 10) + 'T12:00:00');
+  return Number.isNaN(d.getTime()) ? String(f) : d.toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
+/** La orden completa: lo esencial arriba, el resto en grupos, y la decisión siempre abajo */
+function HojaOrden({ o, historial, puedeAccionar, onCerrar, onAprobar, onDecidir, enviando, rechazoAbierto }: {
+  o: OrdenCompra; historial: OrdenCompra[]; puedeAccionar: boolean; enviando: boolean; rechazoAbierto: boolean;
+  onCerrar: () => void; onAprobar: () => void; onDecidir: (tipo: 'Observado' | 'Rechazado', texto: string) => void;
 }) {
-  const [abierto, setAbierto] = useState(false);
-  const [tipo, setTipo] = useState<'Observado' | 'Rechazado'>('Observado');
+  const [abierto, setAbierto] = useState(rechazoAbierto);
+  const [tipo, setTipo] = useState<'Observado' | 'Rechazado'>('Rechazado');
   const [motivos, setMotivos] = useState<string[]>([]);
   const [nota, setNota] = useState('');
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setAbierto(false); setTipo('Observado'); setMotivos([]); setNota(''); setError(null); }, [o.id]);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => { setAbierto(rechazoAbierto); setTipo('Rechazado'); setMotivos([]); setNota(''); setError(null); }, [o.id, rechazoAbierto]);
+  useEffect(() => { if (abierto) panel.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [abierto]);
 
   const alertas = useMemo(() => alertasDe(o, historial), [o, historial]);
   const conServicios = o.items.some(it => /^SERV-/i.test(it.inventario_id ?? ''));
   const llantas = useLlantasReencauche(o.id, conServicios).data ?? [];
   const solicitante = nombreLimpio(o.solicitante || o.autoriza || o.creador_nombre || o.creado_por);
+  const igv = desgloseIgv(o.total_oc, o.tipo_igv);
+  const credito = /cr[eé]dito/i.test(o.condicion_pago ?? '');
+  const docs = [
+    { t: 'Cotización', url: o.url_cotizacion_presigned },
+    { t: 'Factura', url: o.url_factura_presigned },
+  ];
 
   function enviar() {
     const texto = [motivos.join(', '), nota.trim()].filter(Boolean).join('. ');
     if (!texto) { setError('Elige un motivo o escribe una nota para Compras.'); haptic('warning'); return; }
-    onDevolver(tipo, texto);
+    onDecidir(tipo, texto);
   }
 
   return (
     <>
-      <button type="button" className="bam-hoja__agarre" aria-label="Cerrar" onClick={onCerrar} />
-      <div className="bam-hoja__cab">
-        <span className="bam-avatar" aria-hidden>{iniciales(nombreProv(o.proveedor_nombre))}</span>
-        <div className="bam-hoja__quien">
-          <strong>{nombreProv(o.proveedor_nombre) || 'Sin proveedor'}</strong>
-          <span>{o.id} · {solicitante}{o.placa ? ` · ${o.placa}` : ''}</span>
+      <div className="bam-hoja__barra">
+        <button type="button" className="bam-hoja__agarre" aria-label="Cerrar" onClick={onCerrar} />
+        <div className="bam-hoja__cab">
+          <span className="bam-avatar" aria-hidden>{iniciales(nombreProv(o.proveedor_nombre))}</span>
+          <div className="bam-hoja__quien">
+            <strong>{nombreProv(o.proveedor_nombre) || 'Sin proveedor'}</strong>
+            <span>{o.id} · {fechaLarga(o.fecha)}</span>
+          </div>
+          <button type="button" className="bam-x" aria-label="Cerrar" onClick={onCerrar}><X size={18} /></button>
         </div>
-        <button type="button" className="bam-x" aria-label="Cerrar" onClick={onCerrar}><X size={18} /></button>
       </div>
-      <div className="bam-hoja__monto">
-        {formatMoneda(o.total_oc, o.moneda)}
-        {o.moneda === 'USD' && <small>{formatSoles(soles(o))}</small>}
-        {prioridadUrgente(o.prioridad) && <span className="bam-urgente">Urgente</span>}
-      </div>
-      {(o.motivo_entrada || o.observaciones) && <p className="bam-hoja__motivo">{o.motivo_entrada || o.observaciones}</p>}
-      {alertas.map(a => (
-        <div key={a.texto} className={`bam-alerta bam-alerta--${a.tono}`}>
-          {a.tono === 'aviso' ? <AlertTriangle size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}{a.texto}
+
+      <div className="bam-hoja__cuerpo">
+        <div className="bam-hoja__monto">
+          <span>{formatMoneda(o.total_oc, o.moneda)}</span>
+          <div className="bam-hoja__monto-sub">
+            {o.moneda === 'USD' && <small>{formatSoles(soles(o))}</small>}
+            {prioridadUrgente(o.prioridad) && <span className="bam-urgente">Urgente</span>}
+            {categoriaOc(o.estado) === 'observada' && <span className="bam-urgente bam-urgente--azul">Devuelta antes</span>}
+          </div>
         </div>
-      ))}
-      <ul className="bam-items">
-        {o.items.map((it, i) => {
-          const ll = llantas.filter(l => l.inventario_id === it.inventario_id);
-          return (
-            <li key={it.id ?? i}>
-              <div className="bam-item"><span>{it.descripcion} <small>×{it.cantidad}</small></span><strong>{formatMoneda(it.importe, o.moneda)}</strong></div>
-              {ll.length > 0 && <LlantasDeLinea llantas={ll} cantidad={it.cantidad} moneda={o.moneda} />}
+        {(o.motivo_entrada || o.observaciones) && <p className="bam-hoja__motivo">{o.motivo_entrada || o.observaciones}</p>}
+
+        {alertas.length > 0 && (
+          <div className="bam-alertas">
+            {alertas.map(a => (
+              <div key={a.texto} className={`bam-alerta bam-alerta--${a.tono}`}>
+                {a.tono === 'aviso' ? <AlertTriangle size={15} aria-hidden /> : <CheckCircle2 size={15} aria-hidden />}{a.texto}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <section className="bam-grupo" aria-label="Ítems">
+          <h3 className="bam-grupo__t">{o.items.length} {o.items.length === 1 ? 'ítem' : 'ítems'}</h3>
+          <ul className="bam-grupo__caja bam-items">
+            {o.items.map((it, i) => {
+              const ll = llantas.filter(l => l.inventario_id === it.inventario_id);
+              return (
+                <li key={it.id ?? i}>
+                  <div className="bam-item">
+                    <span>{it.descripcion}<small>{it.cantidad} × {formatMoneda(it.costo_unitario, o.moneda)}</small></span>
+                    <strong>{formatMoneda(it.importe, o.moneda)}</strong>
+                  </div>
+                  {ll.length > 0 && <LlantasDeLinea llantas={ll} cantidad={it.cantidad} moneda={o.moneda} />}
+                </li>
+              );
+            })}
+            <li className="bam-totales">
+              {igv.igv > 0 && <><Dato k="Subtotal" v={formatMoneda(igv.gravado, o.moneda)} /><Dato k="IGV 18 %" v={formatMoneda(igv.igv, o.moneda)} /></>}
+              <Dato k="Total" v={formatMoneda(o.total_oc, o.moneda)} />
             </li>
-          );
-        })}
-      </ul>
-      <div className="bam-enlaces">
-        {o.url_cotizacion_presigned && <a href={o.url_cotizacion_presigned} target="_blank" rel="noopener noreferrer"><FileText size={15} aria-hidden /> Cotización</a>}
-        <button type="button" onClick={onVerTodo}>Ver todo el detalle <ChevronRight size={15} aria-hidden /></button>
+          </ul>
+        </section>
+
+        <section className="bam-grupo" aria-label="Datos de la orden">
+          <h3 className="bam-grupo__t">Datos</h3>
+          <div className="bam-grupo__caja">
+            <Dato k="Solicitante" v={solicitante} />
+            <Dato k="Placa" v={o.placa} mono />
+            <Dato k="Orden de trabajo" v={o.ot_id} mono />
+            <Dato k="Pago" v={credito ? `A crédito, ${o.dias_credito ?? 0} días` : 'Al contado'} />
+            {o.moneda === 'USD' && <Dato k="Tipo de cambio" v={o.tipo_cambio ? Number(o.tipo_cambio).toFixed(3) : ''} />}
+          </div>
+        </section>
+
+        <section className="bam-grupo" aria-label="Proveedor">
+          <h3 className="bam-grupo__t">Proveedor</h3>
+          <div className="bam-grupo__caja">
+            <Dato k="Razón social" v={nombreProv(o.proveedor_nombre)} />
+            <Dato k="RUC" v={o.proveedor_ruc && o.proveedor_ruc !== '-' ? o.proveedor_ruc : ''} mono />
+            <Dato k="Teléfono" v={o.proveedor_telefono ? <a href={`tel:${o.proveedor_telefono}`}>{o.proveedor_telefono}</a> : ''} />
+          </div>
+        </section>
+
+        <section className="bam-grupo" aria-label="Documentos">
+          <h3 className="bam-grupo__t">Documentos</h3>
+          <div className="bam-grupo__caja">
+            {docs.map(d => d.url ? (
+              <a key={d.t} className="bam-doc" href={d.url} target="_blank" rel="noopener noreferrer">
+                <FileText size={18} aria-hidden /><span>{d.t}</span><ChevronRight size={16} aria-hidden />
+              </a>
+            ) : (
+              <div key={d.t} className="bam-doc bam-doc--falta"><FileText size={18} aria-hidden /><span>{d.t}</span><small>Sin archivo</small></div>
+            ))}
+          </div>
+        </section>
+
+        {puedeAccionar && abierto && (
+          <div className="bam-motivos" ref={panel}>
+            <div className="bam-seg" role="group" aria-label="Qué hacer con la orden">
+              <button type="button" aria-pressed={tipo === 'Rechazado'} onClick={() => setTipo('Rechazado')}>Rechazar</button>
+              <button type="button" aria-pressed={tipo === 'Observado'} onClick={() => setTipo('Observado')}>Devolver para corregir</button>
+            </div>
+            <span className="bam-motivos__t">Motivo</span>
+            <div className="bam-chips">
+              {MOTIVOS.map(m => (
+                <button key={m} type="button" className="bam-chip" aria-pressed={motivos.includes(m)}
+                  onClick={() => { setMotivos(x => (x.includes(m) ? x.filter(y => y !== m) : [...x, m])); setError(null); }}>{m}</button>
+              ))}
+            </div>
+            <textarea className="input bam-nota" rows={2} value={nota} placeholder="Nota para Compras (opcional)"
+              onChange={e => { setNota(e.target.value); setError(null); }} />
+            {error && <span className="bam-error" role="alert">{error}</span>}
+          </div>
+        )}
       </div>
 
       {puedeAccionar && (
-        <>
-          <div className="bam-acciones">
-            <button type="button" className={`bam-devolver${abierto ? ' is-activo' : ''}`} onClick={() => { setAbierto(a => !a); haptic('selection'); }} disabled={enviando}>
-              Devolver
-            </button>
-            <MantenerParaAprobar onListo={onAprobar} disabled={enviando} />
-          </div>
-          {abierto && (
-            <div className="bam-motivos">
-              <div className="bam-seg" role="group" aria-label="Qué hacer con la orden">
-                <button type="button" aria-pressed={tipo === 'Observado'} onClick={() => setTipo('Observado')}>Para corregir</button>
-                <button type="button" aria-pressed={tipo === 'Rechazado'} onClick={() => setTipo('Rechazado')}>Rechazar</button>
-              </div>
-              <span className="bam-motivos__t">Motivos (elige los que quieras)</span>
-              <div className="bam-chips">
-                {MOTIVOS.map(m => (
-                  <button key={m} type="button" className="bam-chip" aria-pressed={motivos.includes(m)}
-                    onClick={() => { setMotivos(x => (x.includes(m) ? x.filter(y => y !== m) : [...x, m])); setError(null); }}>{m}</button>
-                ))}
-              </div>
-              <textarea className="input bam-nota" rows={2} value={nota} placeholder="Nota para Compras (opcional)"
-                onChange={e => { setNota(e.target.value); setError(null); }} />
-              {error && <span className="bam-error" role="alert">{error}</span>}
+        <div className="bam-acciones">
+          {abierto ? (
+            <>
+              <button type="button" className="bam-cancelar" onClick={() => setAbierto(false)} disabled={enviando}>Cancelar</button>
               <button type="button" className={`bam-enviar bam-enviar--${tipo === 'Rechazado' ? 'rojo' : 'ambar'}`} onClick={enviar} disabled={enviando}>
-                {tipo === 'Rechazado' ? 'Rechazar y notificar' : 'Devolver y notificar'}
+                {tipo === 'Rechazado' ? 'Rechazar orden' : 'Devolver a Compras'}
               </button>
-            </div>
+            </>
+          ) : (
+            <>
+              <button type="button" className="bam-rechazar" onClick={() => { setAbierto(true); haptic('selection'); }} disabled={enviando}>
+                <X size={18} aria-hidden /> Rechazar
+              </button>
+              <BotonAprobar onListo={onAprobar} disabled={enviando} />
+            </>
           )}
-        </>
+        </div>
       )}
     </>
   );
 }
 
-export function BandejaAprobacionMovil({ ordenes, puedeAccionar, onVerDetalle }: {
-  ordenes: OrdenCompra[]; puedeAccionar: boolean; onVerDetalle: (id: string) => void;
-}) {
+export function BandejaAprobacionMovil({ ordenes, puedeAccionar }: { ordenes: OrdenCompra[]; puedeAccionar: boolean }) {
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [abiertaId, setAbiertaId] = useState<string | null>(null);
+  // Deslizar a la izquierda abre la orden con el rechazo ya abierto
+  const [rechazoDe, setRechazoDe] = useState<string | null>(null);
   const [enCurso, setEnCurso] = useState<Record<string, number>>({});
   const [aviso, setAviso] = useState<{ id: string; texto: string; deshacer: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -427,11 +532,12 @@ export function BandejaAprobacionMovil({ ordenes, puedeAccionar, onVerDetalle }:
       ) : (
         <ul className="bam-lista">
           {visibles.map((o, i) => (
-            <Fila key={o.id} o={o} indice={i} activa={o.id === abiertaId} puedeAprobar={puedeAccionar} onAbrir={() => { setAbiertaId(o.id); haptic('selection'); }} onAprobar={() => aprobar(o, false)} />
+            <Fila key={o.id} o={o} indice={i} activa={o.id === abiertaId} puedeAprobar={puedeAccionar} onAbrir={() => { setRechazoDe(null); setAbiertaId(o.id); haptic('selection'); }} onAprobar={() => aprobar(o, false)}
+              onRechazar={() => { setRechazoDe(o.id); setAbiertaId(o.id); }} />
           ))}
         </ul>
       )}
-      {puedeAccionar && porDecidir.length > 0 && <p className="bam-ayuda">Toca una orden para abrirla · desliza a la derecha para aprobar</p>}
+      {puedeAccionar && porDecidir.length > 0 && <p className="bam-ayuda">Toca una orden para abrirla · desliza → para aprobar o ← para rechazar</p>}
       </div>
 
       {flotante(<>
@@ -440,9 +546,9 @@ export function BandejaAprobacionMovil({ ordenes, puedeAccionar, onVerDetalle }:
         {!abierta && <div className="bam-hoja__nada"><ChevronRight size={28} aria-hidden /><span>Elige una orden de la lista</span></div>}
         {abierta && (
           <HojaOrden o={abierta} historial={ordenes} puedeAccionar={puedeAccionar} enviando={enviando}
+            rechazoAbierto={rechazoDe === abierta.id}
             onCerrar={() => setAbiertaId(null)} onAprobar={() => aprobar(abierta, true)}
-            onDevolver={(tipo, texto) => void devolver(abierta, tipo, texto)}
-            onVerTodo={() => onVerDetalle(abierta.id)} />
+            onDecidir={(tipo, texto) => void devolver(abierta, tipo, texto)} />
         )}
       </section>
 
