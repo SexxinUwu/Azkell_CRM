@@ -6,6 +6,7 @@ import { Button, PageLoader } from '../../core/ui/Button';
 import { EmptyState, Notice } from '../../core/ui/Display';
 import { Field, SearchField, SelectInput, TextInput } from '../../core/ui/Field';
 import { ConfirmSheet, Sheet } from '../../core/ui/Sheet';
+import { Combobox } from '../../core/ui/Combobox';
 import { useToast } from '../../core/ui/Toast';
 import { api, errorMessage } from '../../core/api/client';
 import { useAuth } from '../../core/auth/AuthProvider';
@@ -177,12 +178,12 @@ function FormBase({ abierto, fechaInicial, usuario, onClose, onGuardado }: {
         <Button variant="primary" onClick={guardar} loading={enviando}>Guardar</Button></>}>
       <div className="form-grid">
         {error && <div className="field field--wide"><Notice tone="error" icon={<CircleAlert size={16} />}>{error}</Notice></div>}
-        <datalist id="ub-camiones">{camiones.map(x => <option key={x} value={x} />)}</datalist>
-        <datalist id="ub-carretas">{carretas.map(x => <option key={x} value={x} />)}</datalist>
         <Field label="Fecha">{p => <TextInput {...p} type="date" value={v.fecha ?? ''} onChange={e => set('fecha', e.target.value)} />}</Field>
         {sel('corte', 'Corte', CORTES)}
-        <Field label="Camión">{p => <TextInput {...p} list="ub-camiones" value={v.placa_camion ?? ''} onChange={e => set('placa_camion', e.target.value.toUpperCase())} />}</Field>
-        <Field label="Carreta">{p => <TextInput {...p} list="ub-carretas" value={v.placa_carreta ?? ''} onChange={e => set('placa_carreta', e.target.value.toUpperCase())} />}</Field>
+        <Field label="Camión">{p => <Combobox {...p} options={[...new Set([...camiones, ...(v.placa_camion ? [v.placa_camion] : [])])].map(x => ({ value: x, label: x }))} value={v.placa_camion || null}
+          placeholder="Busca la placa…" onChange={x => set('placa_camion', (x ?? '').toUpperCase())} />}</Field>
+        <Field label="Carreta">{p => <Combobox {...p} options={[...new Set([...carretas, ...(v.placa_carreta ? [v.placa_carreta] : [])])].map(x => ({ value: x, label: x }))} value={v.placa_carreta || null}
+          placeholder="Busca la placa…" onChange={x => set('placa_carreta', (x ?? '').toUpperCase())} />}</Field>
         <Field label="Conductor" wide>{p => <TextInput {...p} value={v.conductor ?? ''} onChange={e => set('conductor', e.target.value)} />}</Field>
         {sel('zona', 'Zona', ZONAS)}
         {sel('estado', 'Estado', ESTADOS)}

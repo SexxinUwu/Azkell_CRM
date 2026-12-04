@@ -37,8 +37,26 @@ interface DatosPlacaServidor {
   configuracion?: string; anio?: string | number; combustible?: string; carga_util?: string | number; peso_neto?: string | number; peso_bruto?: string | number;
 }
 
-function validar(p: Placa, modo: 'crear' | 'editar', existentes: Placa[]): Partial<Record<Campo, string>> {
+/** Empresa dueña de un RUC: el cliente que más se repite con ese RUC en las demás unidades */
+function empresaDelRuc(ruc: string, existentes: Placa[], placaActual: string): string | null {
+  const cuenta = new Map<string, number>();
+  for (const x of existentes) {
+    if (x.ruc !== ruc || !x.cliente || sinGuion(x.placa) === sinGuion(placaActual)) continue;
+    cuenta.set(x.cliente, (cuenta.get(x.cliente) ?? 0) + 1);
+  }
+  let mejor: string | null = null, n = 0;
+  for (const [c, k] of cuenta) if (k > n) { mejor = c; n = k; }
+  return mejor;
+}
+
+function validar(p: Placa, modo: 'crear' | 'editar', existentes: Placa[], clienteOriginal: string): Partial<Record<Campo, string>> {
   const e: Partial<Record<Campo, string>> = {};
+  // Una unidad no cambia de empresa solo con el cliente: el RUC (dueño) también debe cambiar
+  if (p.cliente && p.ruc && (modo === 'crear' || p.cliente !== clienteOriginal)) {
+    const duena = empresaDelRuc(p.ruc, existentes, p.placa);
+    if (duena && duena.trim().toUpperCase() !== p.cliente.trim().toUpperCase())
+      e.cliente = `El RUC ${p.ruc} es de ${duena}. Si la unidad es de ${duena}, deja ese cliente; si cambió de dueño, cambia también el RUC.`;
+  }
   if (modo === 'crear') {
     if (!p.placa) e.placa = 'Escribe la placa.';
     else if (!normalizePlate(p.placa)) e.placa = 'Escribe la placa completa. Ejemplo: ABC-123';
@@ -147,7 +165,7 @@ export function PlacaFormulario({ modo, placa, existentes, open, onClose, onGuar
     if (open) { setP(placa ?? VACIA); setTocados(new Set()); setIntento(false); }
   }, [open, placa]);
 
-  const errores = useMemo(() => validar(p, modo, existentes), [p, modo, existentes]);
+  const errores = useMemo(() => validar(p, modo, existentes, placa?.cliente ?? ''), [p, modo, existentes, placa?.cliente]);
   const error = (c: Campo) => ((intento || tocados.has(c)) ? errores[c] : undefined) ?? null;
   const tocar = (c: Campo) => () => setTocados(s => new Set(s).add(c));
   const set = <K extends Campo>(c: K, v: Placa[K]) => setP(x => ({ ...x, [c]: v }));
@@ -272,7 +290,7 @@ export function PlacaFormulario({ modo, placa, existentes, open, onClose, onGuar
                 </div>
               )}
             </Field>
-            <Field label="Cliente" wide>
+            <Field label="Cliente" wide error={errores.cliente ?? null}>
               {props => (
                 <div style={{ display: 'flex', gap: 'var(--s-2)', alignItems: 'center' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
