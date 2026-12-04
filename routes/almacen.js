@@ -2002,6 +2002,22 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
         });
     });
 
+    // Llantas de una orden de reencauche: cuáles cubre cada línea (serie y DOT para cruzar con la guía de la reformadora) y en qué quedó cada una
+    router.get('/entradas/:id/llantas-reencauche', async (req, res) => {
+        try {
+            const [filas] = await promesa(getDb(req)).query(
+                `SELECT r.inventario_id, r.id_neumatico, r.estado, r.costo, r.guia, r.despachado_en, r.resuelto_en,
+                        h.codigo_llanta, h.serie, h.codigo_dot, h.marca, h.modelo, h.medida, h.vida, h.banda_marca, h.banda_diseno
+                 FROM neumaticos_reencauche_oc r LEFT JOIN neumaticos_hoja_vida h ON h.id_neumatico = r.id_neumatico
+                 WHERE r.oc_id = ? ORDER BY r.inventario_id, h.codigo_llanta, r.id_neumatico`, [req.params.id]);
+            res.json({ ok: true, data: filas });
+        } catch (err) {
+            // Sin la migración 14 no hay órdenes de reencauche
+            if (err && err.code === 'ER_NO_SUCH_TABLE') return res.json({ ok: true, data: [] });
+            res.status(500).json({ ok: false, error: err.message });
+        }
+    });
+
     router.get('/entradas/:id/archivo/:tipo/ver', async (req, res) => {
         const { id, tipo } = req.params;
         if (!['voucher', 'cotizacion', 'factura'].includes(tipo)) return res.status(400).send('Tipo de archivo inválido');
@@ -2164,29 +2180,53 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 const mismoNombre = String(ev.proveedor_nombre || '').trim().toUpperCase() === proveedorNombre.toUpperCase();
                 if (!mismoId && !mismoNombre) throw avisoReenc(409, `La llanta ${l.codigo_llanta || l.id_neumatico} fue evaluada por ${ev.proveedor_nombre}: la orden debe ser de esa reformadora`);
             }
-            const porMedida = new Map();
+            // Banda que la reformadora pone a cada llanta (de la cotización): { codigo: 'PBD61 240' }. Cada medida + banda es una línea con su precio.
+            const bandas = b.bandas && typeof b.bandas === 'object' ? b.bandas : {};
+            const bandaDe = l => String(bandas[l.codigo_llanta] ?? bandas[l.id_neumatico] ?? '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 40);
+            const porLinea = new Map();
             for (const l of llantas) {
                 const medida = String(l.medida || '').trim();
                 if (!medida) throw avisoReenc(400, `La llanta ${l.codigo_llanta || l.id_neumatico} no tiene medida`);
-                if (!porMedida.has(medida)) porMedida.set(medida, []);
-                porMedida.get(medida).push(l);
+                const banda = bandaDe(l);
+                const clave = banda ? `${medida}|${banda}` : medida;
+                if (!porLinea.has(clave)) porLinea.set(clave, { medida, banda, llantas: [] });
+                porLinea.get(clave).llantas.push(l);
             }
 
-            // Un servicio de reencauche por medida: se reconoce por el nombre ("Servicio de reencauche 295/80R22.5")
+            // Un servicio de reencauche por medida y banda, reconocido por el nombre ("Servicio de reencauche 295/80R22.5 banda PBD61 240").
+            // Si falta el de una banda, se crea en el catálogo: así cada banda es su propia línea y la recepción sabe qué llantas van en cada una.
+            const compacto = s => String(s).replace(/\s+/g, '').toUpperCase().replace(/[%_]/g, '');
             const lineas = [];
-            for (const [medida, ls] of [...porMedida].sort((x, y) => x[0].localeCompare(y[0]))) {
-                const norm = medida.replace(/\s+/g, '').toUpperCase().replace(/[%_]/g, '');
+            for (const g of [...porLinea.values()].sort((x, y) => `${x.medida}|${x.banda}`.localeCompare(`${y.medida}|${y.banda}`))) {
+                const { medida, banda } = g;
+                const filtroBanda = banda ? "AND REPLACE(UPPER(COALESCE(articulo, '')), ' ', '') LIKE ?" : '';
                 const [svc] = await conn.query(
                     `SELECT id, COALESCE(descripcion, articulo) AS descripcion FROM inventario
                      WHERE id LIKE 'SERV-%' AND activo = 1 AND UPPER(COALESCE(articulo, '')) LIKE '%REENCAUCHE%'
-                       AND REPLACE(UPPER(COALESCE(articulo, '')), ' ', '') LIKE ? ORDER BY id LIMIT 1`, [`%${norm}%`]);
-                if (!svc.length) {
+                       AND REPLACE(UPPER(COALESCE(articulo, '')), ' ', '') LIKE ? ${filtroBanda} ORDER BY id LIMIT 1`,
+                    banda ? [`%${compacto(medida)}%`, `%${compacto(banda)}%`] : [`%${compacto(medida)}%`]);
+                let servicio = svc[0];
+                if (!servicio && banda) {
+                    const nombre = `Servicio de reencauche ${medida} banda ${banda}`;
+                    // Se numera con la misma conexión: así dos bandas nuevas en la misma orden no reciben el mismo código
+                    const [ult] = await conn.query(
+                        "SELECT id FROM inventario WHERE id LIKE 'SERV-%' ORDER BY CAST(SUBSTRING_INDEX(id, '-', -1) AS UNSIGNED) DESC LIMIT 1 FOR UPDATE");
+                    const idServ = `SERV-${String((ult.length ? parseInt(String(ult[0].id).split('-').pop(), 10) || 0 : 0) + 1).padStart(4, '0')}`;
+                    await conn.query(
+                        `INSERT INTO inventario (id, descripcion, articulo, familia, unidad, tipo, moneda, costo_referencial, costo_soles, estado_art)
+                         VALUES (?, ?, ?, 'NEUMATICOS', 'Servicio', 'Servicio', 'PEN', 0, 0, 'Activo')`, [idServ, nombre, nombre]);
+                    servicio = { id: idServ, descripcion: nombre };
+                }
+                if (!servicio) {
                     throw avisoReenc(409, `No existe el servicio de reencauche para la medida ${medida}. Créalo en Inventario > Catálogo servicios con el nombre "Servicio de reencauche ${medida}"`);
                 }
-                const precio = Number(precios[medida]);
-                if (!Number.isFinite(precio) || precio < 0) throw avisoReenc(400, `Indica el precio por llanta de la medida ${medida}`);
+                const precio = Number(banda ? (precios[`${medida}|${banda}`] ?? precios[medida]) : precios[medida]);
+                if (!Number.isFinite(precio) || precio < 0) throw avisoReenc(400, `Indica el precio por llanta de ${medida}${banda ? ` con banda ${banda}` : ''}`);
                 // «+ IGV 18 %»: el precio de la cotización no lleva IGV; la orden guarda el importe con IGV (117.00 → 138.06)
-                lineas.push({ medida, llantas: ls, servicio: svc[0], precio: modoIgv === 'mas_igv' ? r2(precio * 1.18) : precio });
+                lineas.push({ medida, banda, llantas: g.llantas, servicio, precio: modoIgv === 'mas_igv' ? r2(precio * 1.18) : precio });
+            }
+            if (new Set(lineas.map(L => L.servicio.id)).size !== lineas.length) {
+                throw avisoReenc(409, 'Dos bandas usan el mismo servicio del catálogo: renombra el servicio para que diga su banda');
             }
             const total = r2(lineas.reduce((acc, L) => acc + L.llantas.length * L.precio, 0));
             const totalPen = monedaOc === 'USD' ? r2(total * tcOc) : total;
@@ -2239,7 +2279,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 condicion_pago: cond.condicion_pago, dias_credito: cond.dias_credito,
                 items: lineas.map(L => ({ inventario_id: L.servicio.id, descripcion: L.servicio.descripcion, cantidad: L.llantas.length, costo_unitario: L.precio, importe: r2(L.llantas.length * L.precio) })),
             }).catch(e => console.error('[WhatsApp OC] Background error:', e));
-            res.json({ ok: true, id, total, moneda: monedaOc, total_pen: totalPen, llantas: llantas.length, lineas: lineas.map(L => ({ medida: L.medida, servicio: L.servicio.id, cantidad: L.llantas.length, precio: L.precio })) });
+            res.json({ ok: true, id, total, moneda: monedaOc, total_pen: totalPen, llantas: llantas.length, lineas: lineas.map(L => ({ medida: L.medida, banda: L.banda || null, servicio: L.servicio.id, cantidad: L.llantas.length, precio: L.precio })) });
         } catch (err) {
             if (conn) { try { await conn.rollback(); } catch (e) { /* ya cerrada */ } }
             if (!err.aviso) console.error('Error generando la orden de reencauche:', err);

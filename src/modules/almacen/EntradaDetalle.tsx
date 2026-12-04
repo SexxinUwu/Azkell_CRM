@@ -12,6 +12,7 @@ import {
 } from './entradaReglas';
 import { documentosDe } from './ordenesSeguimiento';
 import { ArticulosRecepcion } from './ordenesUi';
+import { LlantasDeLinea, useLlantasReencauche } from './LlantasReencaucheOrden';
 import { motivoDeSubMotivo } from './motivosCatalogo';
 import { useMotivosGastos } from '../tesoreria/api';
 import './entradas.css';
@@ -70,6 +71,8 @@ export function EntradaDetalle({
   const totalReal = totalCalc > 0 ? totalCalc : totalOrdenDetalle;
   const { gravado, igv, conIgv } = desgloseIgv(totalReal, e.tipo_igv);
   const av = recepcionDe(e);
+  // Reencauche: las llantas que cubre cada línea de servicio (aparecen debajo de su línea)
+  const llantasReenc = useLlantasReencauche(e.id, items.some(it => /^SERV-/i.test(it.inventario_id ?? ''))).data ?? [];
   const pct = av.pedido > 0 ? Math.min(100, Math.round((av.recibido / av.pedido) * 100)) : 0;
 
   const est = String(e.estado || 'REGISTRADA').toUpperCase().trim();
@@ -235,7 +238,9 @@ export function EntradaDetalle({
                 : <span>Solo servicios: no pasan por recepción</span>}
             </div>
             {items.length === 0 ? <p className="t-footnote c-secondary">No hay artículos en esta orden.</p>
-              : <ArticulosRecepcion orden={{ ...e, items }} recibidos={recibidos ?? null} q="" />}
+              : <ArticulosRecepcion orden={{ ...e, items }} recibidos={recibidos ?? null} q=""
+                  debajo={llantasReenc.length ? it => <LlantasDeLinea moneda={moneda} cantidad={Number(it.cantidad) || 0}
+                    llantas={llantasReenc.filter(l => l.inventario_id === it.inventario_id)} /> : undefined} />}
             <p className="ocd-son">SON: {numeroALetras(totalReal)} {moneda === 'USD' ? 'DÓLARES AMERICANOS' : 'SOLES'}</p>
           </section>
 

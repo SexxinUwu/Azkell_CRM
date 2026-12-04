@@ -1,5 +1,5 @@
 // Orden de servicio de reencauche: generar la orden de compra con las llantas "Enviar para reforma" y despacharlas a la reformadora.
-//   POST /almacen/entradas/generar-oc-reencauche   { codigos, proveedor_nombre, precios: { medida: precio }, condicion_pago }
+//   POST /almacen/entradas/generar-oc-reencauche   { codigos, proveedor_nombre, bandas: { codigo: banda }, precios: { 'medida|banda': precio }, condicion_pago }
 //   GET  /neumaticos/ordenes-reencauche            órdenes abiertas
 //   POST /neumaticos/despachar-reformadora         { oc_id, guia }
 // La orden sigue su aprobación normal; solo una orden aprobada se puede despachar. Las llantas vuelven al recepcionar la orden.
@@ -16,6 +16,7 @@ import { SegmentedControl } from '../../core/ui/SegmentedControl';
 import { Sheet } from '../../core/ui/Sheet';
 import { useToast } from '../../core/ui/Toast';
 import { useDetraccionTipos, useProveedores, useTipoCambioSunat } from '../almacen/api';
+import './NeumaticosReencauche.css';
 
 const num = (s: string) => {
   const n = parseFloat(s.replace(',', '.'));
@@ -24,7 +25,11 @@ const num = (s: string) => {
 
 interface LlantaOrden { codigo: string; medida: string | null }
 
-/** Genera la orden de compra de reencauche: una línea de servicio por medida, con el precio por llanta de cada medida */
+/** Bandas frecuentes (solo sugerencias: se puede escribir otra) */
+const BANDAS_SUGERIDAS = ['PBD61 240', 'PBD61 250', 'PBA60 225', 'PBA60 250', 'VT510 250'];
+const normBanda = (s: string) => s.replace(/\s+/g, ' ').trim().toUpperCase();
+
+/** Genera la orden de compra de reencauche: una línea de servicio por medida y banda, con su precio por llanta */
 export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, reformadora }: {
   open: boolean; onClose: () => void; llantas: LlantaOrden[]; onHecho: () => void;
   /** Aptas de una evaluación: la orden va con la reformadora que las evaluó (ya están allá) */
@@ -35,6 +40,7 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
   const proveedores = useProveedores();
   const [proveedorId, setProveedorId] = useState<string | null>(null);
   const [precios, setPrecios] = useState<Record<string, string>>({});
+  const [bandas, setBandas] = useState<Record<string, string>>({});
   const [condicion, setCondicion] = useState<'contado' | 'credito'>('credito');
   const [dias, setDias] = useState('30');
   const [obs, setObs] = useState('');
@@ -54,7 +60,7 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
 
   useEffect(() => {
     if (!open) return;
-    setProveedorId(null); setPrecios({}); setCondicion('credito'); setDias('30'); setObs(''); setError(null);
+    setProveedorId(null); setPrecios({}); setBandas({}); setCondicion('credito'); setDias('30'); setObs(''); setError(null);
     setMoneda('PEN'); setTc(''); setIgv('sin_igv'); setCotizacion(''); setDetCodigo(''); setDetPct(''); setDetTc(''); setDetFecha('');
   }, [open]);
 
@@ -74,12 +80,21 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
     setDetPct(t ? String(t.porcentaje) : '');
   }
 
-  const porMedida = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const l of llantas) m.set(l.medida?.trim() || 'SIN MEDIDA', (m.get(l.medida?.trim() || 'SIN MEDIDA') ?? 0) + 1);
-    return [...m].sort((a, b) => a[0].localeCompare(b[0], 'es'));
-  }, [llantas]);
-  const base = porMedida.reduce((s, [medida, n]) => s + n * (num(precios[medida] ?? '') || 0), 0);
+  // Cada medida + banda es una línea de la orden, con su precio; las llantas quedan enlazadas a su línea
+  const lineas = useMemo(() => {
+    const m = new Map<string, { clave: string; medida: string; banda: string; codigos: string[] }>();
+    for (const l of llantas) {
+      const medida = l.medida?.trim() || 'SIN MEDIDA';
+      const banda = normBanda(bandas[l.codigo] ?? '');
+      if (!banda) continue;
+      const clave = `${medida}|${banda}`;
+      if (!m.has(clave)) m.set(clave, { clave, medida, banda, codigos: [] });
+      m.get(clave)!.codigos.push(l.codigo);
+    }
+    return [...m.values()].sort((a, b) => a.clave.localeCompare(b.clave, 'es'));
+  }, [llantas, bandas]);
+  const sinBanda = llantas.filter(l => !normBanda(bandas[l.codigo] ?? ''));
+  const base = lineas.reduce((s, L) => s + L.codigos.length * (num(precios[L.clave] ?? '') || 0), 0);
   // Los importes de la orden siempre llevan IGV: «+ IGV» suma el 18 %
   const factor = igv === 'mas_igv' ? 1.18 : 1;
   const total = Math.round(base * factor * 100) / 100;
@@ -97,11 +112,12 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
 
   async function generar() {
     if (!proveedor) { setError('Elige la reformadora (proveedor).'); return; }
-    const precioPorMedida: Record<string, number> = {};
-    for (const [medida] of porMedida) {
-      const v = num(precios[medida] ?? '');
-      if (!Number.isFinite(v) || v < 0) { setError(`Escribe el precio por llanta de la medida ${medida}.`); return; }
-      precioPorMedida[medida] = v;
+    if (sinBanda.length) { setError(`Escribe la banda de ${sinBanda.map(l => l.codigo).join(', ')} (la de la cotización).`); return; }
+    const precioPorLinea: Record<string, number> = {};
+    for (const L of lineas) {
+      const v = num(precios[L.clave] ?? '');
+      if (!Number.isFinite(v) || v < 0) { setError(`Escribe el precio por llanta de ${L.medida} con banda ${L.banda}.`); return; }
+      precioPorLinea[L.clave] = v;
     }
     if (usd && !(tcNum > 0)) { setError('Escribe el tipo de cambio de la orden en dólares.'); return; }
     if (detCodigo && !(detPctNum > 0)) { setError('Escribe el porcentaje de la detracción.'); return; }
@@ -112,7 +128,7 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
         method: 'POST',
         body: {
           codigos: llantas.map(l => l.codigo), proveedor_nombre: proveedor.nombre, proveedor_id: proveedor.id, proveedor_ruc: proveedor.ruc,
-          precios: precioPorMedida, condicion_pago: condicion === 'credito' ? 'Crédito' : 'Al contado', dias_credito: condicion === 'credito' ? Number(dias) || 30 : 0,
+          precios: precioPorLinea, bandas: Object.fromEntries(llantas.map(l => [l.codigo, normBanda(bandas[l.codigo] ?? '')])), condicion_pago: condicion === 'credito' ? 'Crédito' : 'Al contado', dias_credito: condicion === 'credito' ? Number(dias) || 30 : 0,
           observaciones: obs.trim(), moneda, tipo_cambio: usd ? tcNum : undefined, tipo_igv: igv, documento_referencia: cotizacion.trim(),
           ...(detCodigo ? { detraccion_codigo: detCodigo, detraccion_pct: detPctNum, detraccion_tc: usd ? detTcNum : undefined } : {}),
         },
@@ -141,7 +157,8 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s-4)' }}>
         {error && <Notice tone="error">{error}</Notice>}
         <p className="t-callout c-secondary" style={{ margin: 0 }}>
-          {llantas.length} {llantas.length === 1 ? 'llanta' : 'llantas'} en una orden de compra del servicio de reencauche, con una línea por medida.{' '}
+          {llantas.length} {llantas.length === 1 ? 'llanta' : 'llantas'} en una orden de compra del servicio de reencauche: una línea por medida y banda,
+          con cada llanta enlazada a su línea.{' '}
           {reformadora
             ? 'Las llantas ya están en la reformadora (aptas en la evaluación): no se vuelven a despachar. La orden pasa por la aprobación normal de Gerencia y vuelven al recepcionarla.'
             : 'La orden pasa por la aprobación normal de Gerencia; después se despachan a la reformadora.'}
@@ -172,12 +189,49 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
         <Field label="N° de cotización (opcional)">
           {p => <TextInput {...p} value={cotizacion} placeholder="Ej. NP/CL-01-540_2026" onChange={e => setCotizacion(e.target.value)} />}
         </Field>
-        {porMedida.map(([medida, n]) => (
-          <Field key={medida} label={`Precio por llanta · ${medida} (${n} ${n === 1 ? 'llanta' : 'llantas'})`}>
-            {p => <TextInput {...p} inputMode="decimal" placeholder="0.00" value={precios[medida] ?? ''}
-              onChange={e => setPrecios(x => ({ ...x, [medida]: e.target.value }))} />}
-          </Field>
-        ))}
+        <div className="gor-bloque">
+          <div className="gor-bloque__cab">
+            <span className="gor-bloque__titulo">Banda de cada llanta</span>
+            <span className="c-secondary t-footnote">La que dice la cotización</span>
+          </div>
+          <datalist id="gor-bandas">{BANDAS_SUGERIDAS.map(b => <option key={b} value={b} />)}</datalist>
+          <ul className="gor-llantas">
+            {llantas.map(l => (
+              <li key={l.codigo} className="gor-llanta">
+                <span className="nla-codigo">{l.codigo}</span>
+                <span className="gor-llanta__medida c-secondary">{l.medida ?? 'Sin medida'}</span>
+                <TextInput aria-label={`Banda de ${l.codigo}`} list="gor-bandas" placeholder="Ej. PBD61 240" maxLength={40}
+                  value={bandas[l.codigo] ?? ''} onChange={e => setBandas(x => ({ ...x, [l.codigo]: e.target.value }))} />
+              </li>
+            ))}
+          </ul>
+          {llantas.length > 1 && (bandas[llantas[0].codigo] ?? '').trim() && sinBanda.length > 0 && (
+            <Button variant="plain" size="sm" onClick={() => setBandas(x => ({ ...Object.fromEntries(llantas.map(l => [l.codigo, (x[l.codigo] ?? '').trim() ? x[l.codigo] : x[llantas[0].codigo]])) }))}>
+              Poner {normBanda(bandas[llantas[0].codigo] ?? '')} a las {sinBanda.length} sin banda
+            </Button>
+          )}
+        </div>
+        {lineas.length > 0 && (
+          <div className="gor-bloque">
+            <div className="gor-bloque__cab">
+              <span className="gor-bloque__titulo">Líneas de la orden</span>
+              <span className="c-secondary t-footnote">Precio por llanta {igv === 'mas_igv' ? 'sin IGV' : igv === 'incluido' ? 'con IGV' : ''}</span>
+            </div>
+            {lineas.map(L => (
+              <div key={L.clave} className="gor-linea">
+                <div className="gor-linea__txt">
+                  <span className="gor-linea__nombre">Reencauche {L.medida} · banda {L.banda}</span>
+                  <span className="gor-linea__llantas">
+                    {L.codigos.length} {L.codigos.length === 1 ? 'llanta' : 'llantas'}: {L.codigos.join(', ')}
+                  </span>
+                </div>
+                <TextInput aria-label={`Precio por llanta de ${L.medida} banda ${L.banda}`} inputMode="decimal" placeholder="0.00" className="gor-linea__precio"
+                  value={precios[L.clave] ?? ''} onChange={e => setPrecios(x => ({ ...x, [L.clave]: e.target.value }))} />
+                <span className="gor-linea__importe t-numeric">{money(Math.round(L.codigos.length * (num(precios[L.clave] ?? '') || 0) * factor * 100) / 100)}</span>
+              </div>
+            ))}
+          </div>
+        )}
         <Field label="Condición de pago">
           {() => (
             <SegmentedControl<'contado' | 'credito'> label="Condición de pago" value={condicion} onChange={setCondicion} block

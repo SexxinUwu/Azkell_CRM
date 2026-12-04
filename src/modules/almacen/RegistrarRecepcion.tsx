@@ -134,9 +134,11 @@ export function RegistrarRecepcion({ oc, usuario, open, onClose }: {
   }, [almacenes]);
   const almacenDefecto = nombresAlm.includes(oc?.almacen ?? '') ? (oc?.almacen as string) : (nombresAlm.includes('Principal') ? 'Principal' : nombresAlm[0]);
 
-  const datosLlanta = (it: ItemRecepcion, l: LlantaReencauche): DatosLlanta => reenc[claveLlanta(it, l)] ?? LLANTA_INICIAL;
+  // La banda viene de la línea de la orden («Servicio de reencauche 295/80R22.5 banda PBD61 240»); se puede corregir
+  const inicialDe = (it: ItemRecepcion): DatosLlanta => ({ ...LLANTA_INICIAL, banda: /\bbanda\s+(.+)$/i.exec(it.descripcion ?? '')?.[1]?.trim() ?? '' });
+  const datosLlanta = (it: ItemRecepcion, l: LlantaReencauche): DatosLlanta => reenc[claveLlanta(it, l)] ?? inicialDe(it);
   const cambiarLlanta = (it: ItemRecepcion, l: LlantaReencauche, cambios: Partial<DatosLlanta>) =>
-    setReenc(r => ({ ...r, [claveLlanta(it, l)]: { ...(r[claveLlanta(it, l)] ?? LLANTA_INICIAL), ...cambios } }));
+    setReenc(r => ({ ...r, [claveLlanta(it, l)]: { ...(r[claveLlanta(it, l)] ?? inicialDe(it)), ...cambios } }));
   // Una línea de reencauche recibe tantas unidades como llantas llegaron (aprobadas o rechazadas)
   const cantidadDe = (it: ItemRecepcion, i: number) =>
     esReencauche(it) ? (it.llantas_reencauche ?? []).filter(l => datosLlanta(it, l).resultado !== 'pendiente').length : num(cant[i]);
