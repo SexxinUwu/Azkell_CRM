@@ -7,12 +7,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../core/api/client';
 import { haptic } from '../../core/lib/haptics';
 import { Button } from '../../core/ui/Button';
-import { Combobox } from '../../core/ui/Combobox';
 import { Notice } from '../../core/ui/Display';
 import { Field, TextInput } from '../../core/ui/Field';
 import { SegmentedControl } from '../../core/ui/SegmentedControl';
 import { Sheet } from '../../core/ui/Sheet';
 import { useProveedores } from '../almacen/api';
+import { SelectorReformadora } from './ntl-reformadora';
 
 interface LlantaEval { codigo: string; medida: string | null }
 
@@ -76,12 +76,7 @@ export function DespacharEvaluacionSheet({ open, onClose, llantas, onHecho }: {
         <div className="nla-codigos" aria-label="Llantas a despachar">
           {llantas.map(l => <span key={l.codigo} className="nla-codigo">{l.codigo}</span>)}
         </div>
-        <Field label="Reformadora">
-          {p => (
-            <Combobox {...p} loading={proveedores.isLoading} value={proveedorId} onChange={setProveedorId} placeholder="Busca la reformadora"
-              options={(proveedores.data ?? []).map(x => ({ value: String(x.id), label: x.nombre, description: x.ruc ?? undefined }))} />
-          )}
-        </Field>
+        <SelectorReformadora value={proveedorId} onChange={setProveedorId} />
         <Field label="Guía de remisión">
           {p => <TextInput {...p} value={guia} maxLength={100} placeholder="Ej: T001-00045" onChange={e => setGuia(e.target.value)} />}
         </Field>

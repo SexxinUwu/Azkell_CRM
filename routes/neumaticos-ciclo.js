@@ -807,6 +807,41 @@ module.exports = function (db) {
     });
 
     // Órdenes de servicio de reencauche abiertas (con llantas pendientes de despacho o ya en la reformadora), para la pantalla de despacho
+    // Reformadoras conocidas: los proveedores que ya evaluaron llantas o tienen órdenes de reencauche (por nombre e id).
+    // La pantalla las ofrece primero; el resto de proveedores queda detrás de «Ver todos los proveedores».
+    router.get('/reformadoras', async (req, res) => {
+        try {
+            if (!tienePermiso(req, PERMISO_VER, 'l')) throw aviso(403, `Sin permiso (${PERMISO_VER}) para ver neumáticos`);
+            const p = pool(req);
+            const nombres = new Map();
+            const sumar = (id, nombre, n) => {
+                const clave = String(nombre || '').trim().toUpperCase();
+                if (!clave) return;
+                const ya = nombres.get(clave) || { proveedor_id: null, nombre: String(nombre).trim(), usos: 0 };
+                if (id != null && ya.proveedor_id == null) ya.proveedor_id = String(id);
+                ya.usos += Number(n) || 0;
+                nombres.set(clave, ya);
+            };
+            try {
+                const [ev] = await p.query('SELECT proveedor_id, proveedor_nombre, COUNT(*) AS n FROM neumaticos_reencauche_eval GROUP BY proveedor_id, proveedor_nombre');
+                ev.forEach(f => sumar(f.proveedor_id, f.proveedor_nombre, f.n));
+            } catch (err) { if (!sinTabla(err)) throw err; }
+            try {
+                // En dos consultas: las dos tablas pueden tener distinta intercalación (collation) en su id
+                const [ids] = await p.query('SELECT DISTINCT oc_id FROM neumaticos_reencauche_oc');
+                if (ids.length) {
+                    const [oc] = await p.query(
+                        'SELECT proveedor_id, proveedor_nombre, COUNT(*) AS n FROM entradas_inv WHERE id IN (?) GROUP BY proveedor_id, proveedor_nombre',
+                        [ids.map(f => f.oc_id)]);
+                    oc.forEach(f => sumar(f.proveedor_id, f.proveedor_nombre, f.n));
+                }
+            } catch (err) { if (!sinTabla(err)) throw err; }
+            res.json({ ok: true, data: [...nombres.values()].sort((a, b) => b.usos - a.usos) });
+        } catch (err) {
+            responder(res, err);
+        }
+    });
+
     router.get('/ordenes-reencauche', async (req, res) => {
         try {
             if (!tienePermiso(req, PERMISO_VER, 'l')) throw aviso(403, `Sin permiso (${PERMISO_VER}) para ver neumáticos`);

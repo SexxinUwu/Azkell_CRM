@@ -10,13 +10,13 @@ import { api, errorMessage } from '../../core/api/client';
 import { haptic } from '../../core/lib/haptics';
 import { formatDolares, formatSoles } from '../../core/lib/format';
 import { Button, PageLoader } from '../../core/ui/Button';
-import { Combobox } from '../../core/ui/Combobox';
 import { Notice } from '../../core/ui/Display';
 import { Field, SelectInput, TextInput } from '../../core/ui/Field';
 import { SegmentedControl } from '../../core/ui/SegmentedControl';
 import { Sheet } from '../../core/ui/Sheet';
 import { useToast } from '../../core/ui/Toast';
 import { useDetraccionTipos, useProveedores, useTipoCambioSunat } from '../almacen/api';
+import { SelectorReformadora } from './ntl-reformadora';
 import './NeumaticosReencauche.css';
 
 const num = (s: string) => {
@@ -177,12 +177,7 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
             ? 'Las llantas ya están en la reformadora (aptas en la evaluación): no se vuelven a despachar. La orden pasa por la aprobación normal de Gerencia y vuelven al recepcionarla.'
             : 'La orden pasa por la aprobación normal de Gerencia; después se despachan a la reformadora.'}
         </p>
-        <Field label="Reformadora (proveedor)">
-          {p => (
-            <Combobox {...p} loading={proveedores.isLoading} value={proveedorId} onChange={setProveedorId} placeholder="Busca la reformadora" disabled={!!reformadora && !!proveedorId}
-              options={(proveedores.data ?? []).map(x => ({ value: String(x.id), label: x.nombre, description: x.ruc ?? undefined }))} />
-          )}
-        </Field>
+        <SelectorReformadora label="Reformadora (proveedor)" value={proveedorId} onChange={setProveedorId} disabled={!!reformadora && !!proveedorId} />
         <Field label="Moneda de la cotización">
           {() => (
             <SegmentedControl<'PEN' | 'USD'> label="Moneda" value={moneda} onChange={setMoneda} block
