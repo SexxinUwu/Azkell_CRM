@@ -4,8 +4,8 @@ Fondo del login (`/app/login`): el tracto con su semirremolque AZKELL FLEET en l
 
 | Archivo | Momento | Estado |
 | --- | --- | --- |
-| `camion-dia.mp4` / `.jpg` y `camion-dia-vertical.*` | Día (6:40 a 17:30) | Listo (toma lateral, horizontal y vertical). Por ahora también al amanecer y al atardecer |
-| `camion-noche.mp4` / `.jpg` | Noche (18:50 a 5:00) | Provisional: es la toma anterior (3/4). Falta la lateral, horizontal y vertical |
+| `camion-dia.mp4` / `.jpg` y `camion-dia-vertical.*` | Día (6:40 a 17:30) | Listo (toma lateral, horizontal y vertical). Por ahora se usa a toda hora |
+| `camion-noche.mp4` / `.jpg` | Noche (18:50 a 5:00) | Falta (toma lateral, horizontal y vertical) |
 | `camion-amanecer.mp4` / `.jpg` | Amanecer (5:00 a 6:40) | Falta |
 | `camion-atardecer.mp4` / `.jpg` | Atardecer (17:30 a 18:50) | Falta |
 
