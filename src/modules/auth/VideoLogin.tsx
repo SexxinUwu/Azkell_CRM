@@ -10,8 +10,8 @@ import './video-login.css';
 // - Con "Reducir movimiento" o "Ahorro de datos", solo la foto. Si no hay archivo o falla, queda la carretera dibujada de abajo.
 
 const BASE = `${import.meta.env.BASE_URL}media/login/`;
-/** Video de cada momento. Mientras falten amanecer y atardecer, usan el de día. Al agregar uno: ponerlo aquí. */
-const ARCHIVO: Record<Fase, string> = { amanecer: 'camion-dia', dia: 'camion-dia', atardecer: 'camion-dia', noche: 'camion-noche' };
+/** Video de cada momento. Por ahora solo está el de día y se usa a toda hora. Al agregar uno: ponerlo aquí. */
+const ARCHIVO: Record<Fase, string> = { amanecer: 'camion-dia', dia: 'camion-dia', atardecer: 'camion-dia', noche: 'camion-dia' };
 /** Videos que tienen versión vertical para el teléfono (`<archivo>-vertical.mp4` y `.jpg`). Sin ella, el teléfono recorta el horizontal. */
 const CON_VERTICAL = new Set<string>(['camion-dia']);
 const VERTICAL = '(max-aspect-ratio: 4/5)';
