@@ -60,6 +60,8 @@ const MOV = {
     ROTACION: 'ROTACION',
     RETORNO_REENCAUCHE: 'RETORNO_REENCAUCHE',
     RECHAZO_REENCAUCHE: 'RECHAZO_REENCAUCHE',
+    DESPACHO_EVALUACION: 'DESPACHO_EVALUACION',
+    EVALUACION_APTA: 'EVALUACION_APTA',
 };
 
 // Destinos del retiro desde una unidad. 'reencauche' y 'desecho' siguen valiendo por compatibilidad.
@@ -159,13 +161,14 @@ function filaLlanta(r) {
 // ── Listado y ficha (sección 9) ─────────────────────────────────
 
 // Claves del listado: "activo" suma las llantas que no están dadas de baja; las demás son situaciones exclusivas
-const CLAVES_LISTADO = ['activo', 'disponible', 'en_actividad', 'enviar_reforma', 'en_reformadora', 'esperando_descarte', 'desactivacion', 'sin_codigo', 'provisional'];
+const CLAVES_LISTADO = ['activo', 'disponible', 'en_actividad', 'enviar_reforma', 'en_evaluacion', 'en_reformadora', 'esperando_descarte', 'desactivacion', 'sin_codigo', 'provisional'];
 
 // Texto legible de cada situación
 const SITUACION = {
     disponible: 'Disponible',
     en_actividad: 'En actividad',
     enviar_reforma: 'Enviar para reforma',
+    en_evaluacion: 'En evaluación',
     en_reformadora: 'En la reformadora',
     esperando_descarte: 'Esperando descarte',
     desactivacion: 'Desactivación',
@@ -889,6 +892,119 @@ module.exports = function (db) {
     });
 
     // ============================================================
+    // 5b. EVALUACIÓN DE REENCAUCHE (antes de la orden)
+    // La reformadora revisa la carcasa y solo cotiza las que sirven: las llantas salen del Retén con guía y sin orden,
+    // vuelven con su resultado (apta / no apta) y la orden de compra se genera solo por las aptas
+    // (POST /almacen/entradas/generar-oc-reencauche las acepta y las deja directo «en la reformadora»).
+    // Tabla neumaticos_reencauche_eval (migración 64): en_evaluacion → apta | no_apta → en_orden.
+    // ============================================================
+
+    // Evaluación abierta de una llanta (en_evaluacion o apta), o null. Sin la migración 64 no hay evaluaciones.
+    async function evaluacionAbierta(conn, idNeumatico, bloquear = false) {
+        try {
+            const [f] = await conn.query(
+                `SELECT * FROM neumaticos_reencauche_eval WHERE id_neumatico = ? AND estado IN ('en_evaluacion', 'apta') LIMIT 1${bloquear ? ' FOR UPDATE' : ''}`, [idNeumatico]);
+            return f[0] || null;
+        } catch (err) {
+            if (sinTabla(err)) return null;
+            throw err;
+        }
+    }
+
+    // POST /neumaticos/despachar-evaluacion { codigos, proveedor_id?, proveedor_nombre, guia, observacion? }. Todo o nada.
+    router.post('/despachar-evaluacion', async (req, res) => {
+        try {
+            if (!tienePermiso(req, PERMISO_REENCAUCHE, 'c')) throw aviso(403, `Sin permiso (${PERMISO_REENCAUCHE}) para despachar llantas a evaluación`);
+            const b = req.body || {};
+            const codigos = Array.isArray(b.codigos) ? [...new Set(b.codigos.map(mayus).filter(Boolean))].sort() : [];
+            if (!codigos.length) throw aviso(400, 'Elige al menos una llanta');
+            if (codigos.length > 200) throw aviso(400, 'Se pueden despachar hasta 200 llantas por guía');
+            const proveedor = txt(b.proveedor_nombre).slice(0, 200);
+            if (!proveedor) throw aviso(400, 'Elige la reformadora');
+            const guia = txt(b.guia).slice(0, 100);
+            if (!guia) throw aviso(400, 'La guía de remisión es obligatoria');
+            const proveedorId = b.proveedor_id == null || b.proveedor_id === '' ? null : String(b.proveedor_id).slice(0, 50);
+            const extra = txt(b.observacion);
+            const observacion = `Reformadora: ${proveedor}. Guía: ${guia}${extra ? `. ${extra}` : ''}`;
+
+            const n = await conTransaccion(pool(req), async (conn) => {
+                for (const codigo of codigos) {
+                    const llanta = await bloquearLlanta(conn, codigo);
+                    exigirSituacion(llanta, ['enviar_reforma'], 'despachar a evaluación');
+                    exigirReencauchable(llanta);
+                    let enOrden = [];
+                    try {
+                        [enOrden] = await conn.query("SELECT oc_id FROM neumaticos_reencauche_oc WHERE id_neumatico = ? AND estado IN ('pendiente', 'en_reformadora') LIMIT 1", [llanta.id_neumatico]);
+                    } catch (err) { if (!sinTabla(err)) throw err; }
+                    if (enOrden.length) throw aviso(409, `La llanta ${codigo} ya está en la orden ${enOrden[0].oc_id}: despáchala con esa orden`);
+                    // Sale del Retén: ya no tiene almacén hasta que regrese (igual que el despacho con orden)
+                    await pasarLlanta(conn, req, llanta, { almacen: null, estado: ESTADO.EN_REENCAUCHE, mov: MOV.DESPACHO_EVALUACION, observacion });
+                    try {
+                        await conn.query(
+                            `INSERT INTO neumaticos_reencauche_eval (id_neumatico, proveedor_id, proveedor_nombre, guia, estado, usuario, despachado_en)
+                             VALUES (?, ?, ?, ?, 'en_evaluacion', ?, ?)`,
+                            [llanta.id_neumatico, proveedorId, proveedor, guia, usuarioDe(req), ahoraLima()]);
+                    } catch (err) {
+                        if (sinTabla(err)) throw aviso(503, 'Falta aplicar la migración 64 (neumaticos_reencauche_eval)');
+                        if (err.code === 'ER_DUP_ENTRY') throw aviso(409, `La llanta ${codigo} ya está en evaluación`);
+                        throw err;
+                    }
+                }
+                return codigos.length;
+            });
+            res.json({ ok: true, data: { despachadas: n, guia, proveedor } });
+        } catch (err) {
+            responder(res, err);
+        }
+    });
+
+    // POST /neumaticos/resultado-evaluacion { resultados: [{ codigo, resultado: 'apta' | 'no_apta', motivo? }] }. Todo o nada.
+    //   apta: sigue en la reformadora esperando su orden.  no_apta: vuelve al Retén esperando descarte (motivo obligatorio).
+    router.post('/resultado-evaluacion', async (req, res) => {
+        try {
+            if (!tienePermiso(req, PERMISO_REENCAUCHE, 'c')) throw aviso(403, `Sin permiso (${PERMISO_REENCAUCHE}) para registrar la evaluación`);
+            const lista = Array.isArray((req.body || {}).resultados) ? req.body.resultados : [];
+            if (!lista.length) throw aviso(400, 'Indica el resultado de al menos una llanta');
+            if (lista.length > 200) throw aviso(400, 'Hasta 200 llantas por registro');
+            const items = lista.map(x => ({ codigo: mayus(x && x.codigo), resultado: txt(x && x.resultado), motivo: txt(x && x.motivo).slice(0, 200) }));
+            for (const it of items) {
+                if (!it.codigo) throw aviso(400, 'Falta el código de una llanta');
+                if (it.resultado !== 'apta' && it.resultado !== 'no_apta') throw aviso(400, `Resultado no válido para ${it.codigo}: debe ser apta o no apta`);
+                if (it.resultado === 'no_apta' && it.motivo.length < 3) throw aviso(400, `Escribe el motivo por el que ${it.codigo} no es apta`);
+            }
+            if (new Set(items.map(i => i.codigo)).size !== items.length) throw aviso(400, 'Hay llantas repetidas');
+            items.sort((a, b2) => a.codigo.localeCompare(b2.codigo));
+
+            const conteo = await conTransaccion(pool(req), async (conn) => {
+                const c = { aptas: 0, no_aptas: 0 };
+                const cuando = ahoraLima();
+                for (const it of items) {
+                    const llanta = await bloquearLlanta(conn, it.codigo);
+                    const ev = await evaluacionAbierta(conn, llanta.id_neumatico, true);
+                    if (!ev || ev.estado !== 'en_evaluacion') throw aviso(409, `La llanta ${it.codigo} no está en evaluación`);
+                    if (it.resultado === 'apta') {
+                        await registrarMovimiento(conn, {
+                            id_neumatico: llanta.id_neumatico, tipo: MOV.EVALUACION_APTA, origen: null, destino: null, fecha: cuando, usuario: usuarioDe(req),
+                            observacion: `Reformadora: ${ev.proveedor_nombre}. Guía: ${ev.guia}${it.motivo ? `. ${it.motivo}` : ''}. Espera su orden de reencauche`,
+                        });
+                        c.aptas += 1;
+                    } else {
+                        // Igual que un reencauche rechazado: al Retén, esperando descarte, sin subir la vida ni sumar costo
+                        await aplicarRetornoReencauche(conn, llanta, { resultado: 'rechazada', proveedor: ev.proveedor_nombre, motivo: `No apta en la evaluación. ${it.motivo}`, usuario: usuarioDe(req), fecha: cuando });
+                        c.no_aptas += 1;
+                    }
+                    await conn.query('UPDATE neumaticos_reencauche_eval SET estado = ?, motivo = ?, evaluado_por = ?, evaluado_en = ? WHERE id = ?',
+                        [it.resultado, it.motivo || null, usuarioDe(req), cuando, ev.id]);
+                }
+                return c;
+            });
+            res.json({ ok: true, data: conteo });
+        } catch (err) {
+            responder(res, err);
+        }
+    });
+
+    // ============================================================
     // 6. RETORNO MANUAL DE REENCAUCHE (llantas enviar_reforma o en_reformadora que NO están en una orden de servicio).
     // Las llantas de una orden se resuelven al recepcionar la orden (Almacén > Recepción de compras).
     //   resultado 'aprobada' (por defecto): sube la vida, suma el costo y la llanta queda en 1142, en_almacen.
@@ -919,6 +1035,9 @@ module.exports = function (db) {
                         "SELECT oc_id FROM neumaticos_reencauche_oc WHERE id_neumatico = ? AND estado IN ('pendiente', 'en_reformadora') LIMIT 1", [llanta.id_neumatico]);
                 } catch (err) {
                     if (!sinTabla(err)) throw err;
+                }
+                if (await evaluacionAbierta(conn, llanta.id_neumatico)) {
+                    throw aviso(409, 'La llanta está en evaluación en la reformadora: registra su resultado (apta o no apta) en Neumáticos › En evaluación');
                 }
                 if (enOrden.length) {
                     throw aviso(409, `La llanta está en la orden ${enOrden[0].oc_id}: su retorno se registra al recepcionar esa orden (Almacén > Recepción de compras)`);
@@ -1383,12 +1502,22 @@ module.exports = function (db) {
             const [os] = await p.query('SELECT id, moneda FROM entradas_inv WHERE id IN (?)', [ordenes]);
             os.forEach(o => monedaPorOc.set(o.id, String(o.moneda || 'PEN').toUpperCase()));
         }
+        // Evaluaciones abiertas (migración 64): la llanta despachada sin orden está «En evaluación» o «Apta» esperando su orden
+        const evaluaciones = new Map();
+        try {
+            const [ev] = await p.query("SELECT id_neumatico, estado, proveedor_id, proveedor_nombre, guia, DATE_FORMAT(despachado_en, '%Y-%m-%d') AS fecha FROM neumaticos_reencauche_eval WHERE estado IN ('en_evaluacion', 'apta')");
+            ev.forEach(e => evaluaciones.set(e.id_neumatico, e));
+        } catch (err) {
+            if (!sinTabla(err)) throw err;
+        }
         return filas.map(r => {
             const mRec = /^SFC-R(\d+)-L/.exec(String(r.id_neumatico));
             const ordenCompra = mRec ? (ocPorRecepcion.get(Number(mRec[1])) || null) : null;
             const almacenId = r.almacen_id == null ? null : Number(r.almacen_id);
             const compra = Number(r.costo_compra) || 0;
-            const clave = situacionLlanta(r.codigo_llanta, r.estado_ciclo, almacenId, r.id_neumatico);
+            const ev = evaluaciones.get(r.id_neumatico) || null;
+            const base = situacionLlanta(r.codigo_llanta, r.estado_ciclo, almacenId, r.id_neumatico);
+            const clave = ev && base === 'en_reformadora' ? 'en_evaluacion' : base;
             return {
                 clave,
                 estado_ciclo: r.estado_ciclo || null,
@@ -1406,7 +1535,11 @@ module.exports = function (db) {
                     gastos_compra: compra > 0 ? compra : '',
                     moneda_compra: (ordenCompra && monedaPorOc.get(ordenCompra)) || 'PEN',
                     orden_compra: ordenCompra,
-                    situacion: SITUACION[clave],
+                    situacion: clave === 'en_evaluacion' && ev.estado === 'apta' ? 'Apta · sin orden' : SITUACION[clave],
+                    // Evaluación abierta en la reformadora (para el resultado y para generar la orden de las aptas)
+                    evaluacion: clave === 'en_evaluacion' ? { estado: ev.estado, proveedor: ev.proveedor_nombre, proveedor_id: ev.proveedor_id, guia: ev.guia, fecha: ev.fecha } : null,
+                    // Clave de la situación: el listado filtra por etapa en el navegador sin volver a pedir
+                    clave,
                 },
             };
         });
@@ -1493,6 +1626,10 @@ module.exports = function (db) {
                     return { ...base, tipo: 'OTRO', titulo: 'Devuelta al Retén', detalle: m.observacion || 'Vuelve a estar disponible en el Retén' };
                 case MOV.DESPACHO_REFORMADORA:
                     return { ...base, tipo: 'REFORMA', titulo: 'Despachada a la reformadora', detalle: m.observacion || '' };
+                case MOV.DESPACHO_EVALUACION:
+                    return { ...base, tipo: 'REFORMA', titulo: 'Enviada a evaluación', detalle: m.observacion || '' };
+                case MOV.EVALUACION_APTA:
+                    return { ...base, tipo: 'REFORMA', titulo: 'Apta para reencauche', detalle: m.observacion || '' };
                 case MOV.DESACTIVACION:
                     return { ...base, tipo: 'RETIRO', titulo: 'Desactivada', detalle: m.observacion || 'Desactivada de forma definitiva (Scrap)' };
                 case MOV.RECHAZO_REENCAUCHE:

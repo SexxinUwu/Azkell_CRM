@@ -111,3 +111,81 @@
 .nl-tabla .nl-casilla { width: 20px; height: 20px; vertical-align: middle; }
 .nl-tabla td .btn { min-height: 24px; height: 24px; min-width: 24px; width: 24px; padding: 0; }
 .nl-tabla .nl-situacion { padding: 1px 8px; font-size: 0.6875rem; }
+/* ── Flujo de la llanta (ntl-flujo.tsx): el camino arriba y la rama de descarte debajo ── */
+/* padding y margen negativo: el anillo del paso elegido y su elevación al pasar el mouse no se cortan */
+.nlf { margin: -6px -6px calc(var(--s-3) - 6px); padding: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.nlf::-webkit-scrollbar { display: none; }
+.nlf-rejilla {
+  display: grid; align-items: center; row-gap: var(--s-2);
+  grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr) 22px minmax(0, 1fr) 44px minmax(0, 1.1fr) 22px minmax(0, 1.1fr) 22px minmax(0, 1.1fr);
+  min-width: 820px;
+}
+.nlf-celda { min-width: 0; align-self: stretch; }
+.nlf-flecha { justify-self: center; color: var(--label-3); }
+.nlf-rama { justify-self: stretch; align-self: stretch; width: 100%; height: 100%; overflow: visible; }
+.nlf-rama path { fill: none; stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.nlf-rama__reforma { stroke: var(--amber-ink); opacity: 0.55; }
+.nlf-rama__descarte { stroke: var(--red-ink); opacity: 0.55; }
+.nlf-paso {
+  --t-bg: var(--fill-subtle); --t-ink: var(--label);
+  width: 100%; height: 100%; justify-content: space-between; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  padding: 9px 12px; border: 0; border-radius: 14px; background: var(--t-bg); color: var(--t-ink);
+  font: inherit; text-align: left; cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2), box-shadow 0.18s ease, background 0.18s ease;
+}
+.nlf-paso:hover { transform: translateY(-1px); }
+.nlf-paso:active { transform: scale(0.98); }
+.nlf-paso:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+.nlf-paso.is-activo { box-shadow: 0 0 0 2px var(--t-ink), var(--shadow-card); }
+.nlf-paso__nombre { font-size: 0.75rem; font-weight: 600; opacity: 0.85; line-height: 1.2; max-width: 100%; overflow-wrap: anywhere; } /* sin cortar: si no cabe, pasa a la segunda línea */
+.nlf-paso__n { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.nlf-paso--verde { --t-bg: var(--green-tint); --t-ink: var(--green-ink); }
+.nlf-paso--ambar { --t-bg: var(--amber-tint); --t-ink: var(--amber-ink); }
+.nlf-paso--rojo { --t-bg: var(--red-tint); --t-ink: var(--red-ink); }
+.nlf-paso--gris { --t-bg: var(--gray-tint, var(--fill)); --t-ink: var(--gray-ink, var(--label-2)); }
+.nlf-paso--violeta { --t-bg: rgba(175, 82, 222, 0.14); --t-ink: #8e3bb8; }
+.nlf-vistas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; align-self: start; padding-top: 4px; }
+.nlf-vista {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--label-2); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer;
+  box-shadow: inset 0 0 0 0.5px var(--separator-strong, var(--separator)); transition: background 0.15s ease, color 0.15s ease;
+}
+.nlf-vista:hover { background: var(--fill-subtle); }
+.nlf-vista[aria-pressed='true'] { background: var(--label); color: var(--surface); box-shadow: none; }
+.nlf-vista__n { font-family: var(--font-mono); font-size: 0.6875rem; opacity: 0.75; }
+
+/* ── Barra de la etapa elegida: ayuda corta, selección y acciones de esa etapa ── */
+/* Capa propia por encima de la tabla: el nombre de cada icono (al pasar el mouse) no queda bajo el encabezado de la tabla */
+.nl-etapa {
+  position: relative; z-index: 6;
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3);
+  margin-bottom: var(--s-3); padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--fill-subtle);
+}
+.nl-etapa__ayuda { flex: 1 1 18rem; margin: 0; font-size: 0.8125rem; color: var(--label-2); line-height: 1.35; }
+.nl-etapa__acciones { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); margin-left: auto; }
+.nl-etapa__elegir { border: 0; background: transparent; padding: 4px 6px; font: inherit; font-size: 0.8125rem; font-weight: 700; color: var(--accent-ink, var(--accent)); cursor: pointer; border-radius: 8px; }
+.nl-etapa__elegir:hover { background: var(--fill); }
+
+/* ── Hoja de acción por lote (ntl-accion-lote.tsx) ── */
+.nla-codigos { display: flex; flex-wrap: wrap; gap: 6px; max-height: 160px; overflow-y: auto; }
+.nla-codigo { padding: 3px 9px; border-radius: 999px; background: var(--fill); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; }
+.nla-codigo.is-falla { background: var(--red-tint); color: var(--red-ink); }
+.nla-fallas { margin: 6px 0 0; padding-left: 18px; font-size: 0.8125rem; }
+/* Teléfono: los ocho pasos en dos columnas, sin desplazar de lado ni líneas (la rama de descarte queda a la vista) */
+@media (max-width: 760px) {
+  .nlf { overflow: visible; }
+  .nlf-rejilla { min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); }
+  .nlf-rejilla > * { grid-column: auto !important; grid-row: auto !important; }
+  .nlf-rejilla > .nlf-flecha { display: none; }
+  .nlf-rejilla > .nlf-vistas { grid-column: 1 / -1 !important; padding-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .nlf-paso { transition: none; } .nlf-paso:hover { transform: none; } }
+
+/* Resultado de la evaluación (ntl-evaluacion.tsx): una fila por llanta con Apta / No apta */
+.nle-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.nle-item { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--fill-subtle); transition: background 0.15s ease; }
+.nle-item.is-no { background: var(--red-tint); }
+.nle-item__cab { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+.nle-item__txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.nle-item__txt .nla-codigo { align-self: flex-start; }
+.nle-item__sub { font-size: 0.75rem; color: var(--label-2); }

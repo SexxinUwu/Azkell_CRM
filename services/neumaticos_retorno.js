@@ -142,11 +142,21 @@ async function prepararAnulacion(conn, ocId) {
         if (sinTabla(err)) return { liberadas: 0 };
         throw err;
     }
-    const enReformadora = filas.filter(f => f.estado === 'en_reformadora').length;
+    // Las aptas de una evaluación entraron a la orden ya estando en la reformadora: al anular vuelven a «apta» (esperan otra orden)
+    let deEvaluacion = [];
+    try {
+        [deEvaluacion] = await conn.query("SELECT id_neumatico FROM neumaticos_reencauche_eval WHERE oc_id = ? AND estado = 'en_orden'", [ocId]);
+    } catch (err) {
+        if (!sinTabla(err)) throw err;
+    }
+    const idsEval = new Set(deEvaluacion.map(e => e.id_neumatico));
+    const [enRef] = await conn.query("SELECT id_neumatico FROM neumaticos_reencauche_oc WHERE oc_id = ? AND estado = 'en_reformadora'", [ocId]);
+    const enReformadora = enRef.filter(f => !idsEval.has(f.id_neumatico)).length;
     if (enReformadora) {
         throw aviso(409, `No se puede anular: ${enReformadora} llanta${enReformadora === 1 ? '' : 's'} de esta orden ya está${enReformadora === 1 ? '' : 'n'} en la reformadora. Recepciona la orden o devuélvelas primero.`);
     }
-    if (filas.length) await conn.query("UPDATE neumaticos_reencauche_oc SET estado = 'anulada' WHERE oc_id = ? AND estado = 'pendiente'", [ocId]);
+    if (filas.length) await conn.query("UPDATE neumaticos_reencauche_oc SET estado = 'anulada' WHERE oc_id = ? AND estado IN ('pendiente', 'en_reformadora')", [ocId]);
+    if (idsEval.size) await conn.query("UPDATE neumaticos_reencauche_eval SET estado = 'apta', oc_id = NULL WHERE oc_id = ? AND estado = 'en_orden'", [ocId]);
     return { liberadas: filas.length };
 }
 
@@ -158,7 +168,17 @@ async function bloquearLlantasParaOrden(conn, codigos) {
             'SELECT * FROM neumaticos_hoja_vida WHERE (codigo_llanta = ? OR id_neumatico = ?) LIMIT 1 FOR UPDATE', [codigo, codigo]);
         if (!f.length) throw aviso(404, `Llanta ${codigo} no encontrada`);
         const l = f[0];
-        if (!esEnviarReforma(l)) throw aviso(409, `La llanta ${codigo} no está en "Enviar para reforma"`);
+        // Apta en la evaluación de la reformadora (migración 64): ya está allá, entra a la orden sin volver a despacharse
+        let evaluacion = null;
+        try {
+            const [ev] = await conn.query("SELECT * FROM neumaticos_reencauche_eval WHERE id_neumatico = ? AND estado IN ('en_evaluacion', 'apta') LIMIT 1 FOR UPDATE", [l.id_neumatico]);
+            evaluacion = ev[0] || null;
+        } catch (err) {
+            if (!sinTabla(err)) throw err;
+        }
+        if (evaluacion && evaluacion.estado !== 'apta') throw aviso(409, `La llanta ${codigo} sigue en evaluación: registra primero si es apta`);
+        if (evaluacion) l._evaluacion = evaluacion;
+        else if (!esEnviarReforma(l)) throw aviso(409, `La llanta ${codigo} no está en "Enviar para reforma" ni es apta en una evaluación`);
         if (String(l.vida || 'R0').trim().toUpperCase() === 'R3') throw aviso(409, `La llanta ${codigo} ya tiene 3 reencauches: mándala a descarte`);
         let abierta;
         try {

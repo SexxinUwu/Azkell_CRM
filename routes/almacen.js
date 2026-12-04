@@ -2156,6 +2156,14 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
             await conn.beginTransaction();
 
             const llantas = await bloquearLlantasParaOrden(conn, codigos);
+            // Las aptas de una evaluación van con la reformadora que las evaluó (ya están allá)
+            for (const l of llantas) {
+                const ev = l._evaluacion;
+                if (!ev) continue;
+                const mismoId = ev.proveedor_id && b.proveedor_id != null && String(ev.proveedor_id) === String(b.proveedor_id);
+                const mismoNombre = String(ev.proveedor_nombre || '').trim().toUpperCase() === proveedorNombre.toUpperCase();
+                if (!mismoId && !mismoNombre) throw avisoReenc(409, `La llanta ${l.codigo_llanta || l.id_neumatico} fue evaluada por ${ev.proveedor_nombre}: la orden debe ser de esa reformadora`);
+            }
             const porMedida = new Map();
             for (const l of llantas) {
                 const medida = String(l.medida || '').trim();
@@ -2197,9 +2205,18 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                     'INSERT INTO detalle_entradas_inv (entrada_id, inventario_id, descripcion, cantidad, costo_unitario, moneda, importe) VALUES (?,?,?,?,?,?,?)',
                     [id, L.servicio.id, L.servicio.descripcion, L.llantas.length, L.precio, monedaOc, r2(L.llantas.length * L.precio)]);
                 for (const ll of L.llantas) {
-                    await conn.query(
-                        "INSERT INTO neumaticos_reencauche_oc (oc_id, inventario_id, id_neumatico, estado, costo, usuario) VALUES (?, ?, ?, 'pendiente', ?, ?)",
-                        [id, L.servicio.id, ll.id_neumatico, L.precio, usuario]);
+                    const ev = ll._evaluacion;
+                    if (ev) {
+                        // Apta en la evaluación: ya está en la reformadora con su guía; vuelve al recepcionar esta orden
+                        await conn.query(
+                            "INSERT INTO neumaticos_reencauche_oc (oc_id, inventario_id, id_neumatico, estado, costo, guia, usuario, despachado_en) VALUES (?, ?, ?, 'en_reformadora', ?, ?, ?, ?)",
+                            [id, L.servicio.id, ll.id_neumatico, L.precio, ev.guia, usuario, ev.despachado_en]);
+                        await conn.query("UPDATE neumaticos_reencauche_eval SET estado = 'en_orden', oc_id = ? WHERE id = ?", [id, ev.id]);
+                    } else {
+                        await conn.query(
+                            "INSERT INTO neumaticos_reencauche_oc (oc_id, inventario_id, id_neumatico, estado, costo, usuario) VALUES (?, ?, ?, 'pendiente', ?, ?)",
+                            [id, L.servicio.id, ll.id_neumatico, L.precio, usuario]);
+                    }
                 }
             }
             // Detracción (SPOT): tipo y % de la cotización; el servidor calcula el monto en soles
@@ -2503,8 +2520,9 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
         const { estado, comentario, usuario } = req.body;
         if (!estado) return res.status(400).json({ error: 'Estado requerido' });
 
-        // Orden de servicio de reencauche: con llantas ya en la reformadora no se puede anular; las pendientes se sueltan
-        if (String(estado).toLowerCase().startsWith('anul')) {
+        // Orden de servicio de reencauche: con llantas ya en la reformadora no se puede anular; las pendientes se sueltan.
+        // Rechazada por Gerencia: igual que anulada (las aptas de una evaluación vuelven a esperar orden)
+        if (/^(anul|rechaz)/i.test(String(estado))) {
             try { await prepararAnulacion(typeof tdb.promise === 'function' ? tdb.promise() : tdb, id); }
             catch (errReenc) { return res.status(errReenc.aviso ? errReenc.status : 500).json({ error: errReenc.message }); }
         }
