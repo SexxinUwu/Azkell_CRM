@@ -24,3 +24,8 @@ assets/3d/scania_s730_web.glb
 agente-etiquetas/config.json
 agente-etiquetas/build/
 agente-etiquetas/dist/
+
+# Copias locales del entorno (pueden tener claves) y configuración local del editor
+.env.*
+!.env*.example
+.claude/launch.json
