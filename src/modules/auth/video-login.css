@@ -1,0 +1,104 @@
+/* Video fotorrealista del inicio de sesión (VideoLogin.tsx): encima de la carretera dibujada y debajo de la tarjeta. */
+
+.login-video {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Cada momento del día es una capa: la nueva se funde sobre la anterior */
+.login-video__capa {
+  position: absolute;
+  inset: 0;
+  background: #0b0d10;
+  opacity: 0;
+  transition: opacity 3s ease;
+}
+.login-video__capa--visible { opacity: 1; }
+/* La primera vez (al abrir el login) el fundido es más corto */
+.login-video__capa:first-child { transition-duration: 0.9s; }
+
+.login-video__medio {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 58%;
+}
+
+/* Las dos copias del bucle: la activa se funde encima de la otra */
+.login-video__clip {
+  opacity: 0;
+  transition: opacity 1s linear;
+}
+.login-video__clip--activo { opacity: 1; z-index: 1; }
+
+/* Velo para que se lea el texto: suave arriba, abajo (pie) y a la izquierda (tarjeta) */
+.login-video__velo {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0) 28%, rgba(0, 0, 0, 0) 72%, rgba(0, 0, 0, 0.45) 100%);
+}
+
+/* Con el video a la vista, la carretera dibujada deja de pintarse (después del fundido) */
+.login--video .escena {
+  visibility: hidden;
+  transition: visibility 0s 1s;
+}
+
+/* Computadora: la tarjeta va a la izquierda y el camión se ve completo a la derecha (como las páginas de Apple).
+   El cuadro se agranda hacia la derecha para que la tarjeta no tape la marca del semirremolque. */
+@media (min-width: 900px) and (min-aspect-ratio: 4/3) {
+  .login.login--video { align-items: flex-start; padding-left: max(5vw, var(--s-6)); }
+  .login.login--video .login__footer { left: auto; right: 2vw; translate: none; }
+  .login-video__medio { width: 125%; object-position: 50% 62%; }
+  .login-video__velo {
+    background:
+      linear-gradient(90deg, rgba(0, 0, 0, 0.32) 0%, rgba(0, 0, 0, 0.1) 30%, rgba(0, 0, 0, 0) 45%),
+      linear-gradient(180deg, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0) 28%, rgba(0, 0, 0, 0) 72%, rgba(0, 0, 0, 0.42) 100%);
+  }
+}
+
+/* Pantallas de computadora menos anchas (16:10, 4:3): tarjeta un poco más angosta y cuadro más grande */
+@media (min-width: 900px) and (min-aspect-ratio: 4/3) and (max-aspect-ratio: 17/10) {
+  .login.login--video { padding-left: 3vw; }
+  .login.login--video .login__card { max-width: 23rem; }
+  .login-video__medio { width: 132%; }
+}
+
+/* Cielo para el teléfono vertical (oculto en el resto) */
+.login-video__cielo { display: none; }
+
+/* Teléfono vertical: la tarjeta va arriba, sobre el cielo; el camión, abajo, centrado en la cabina */
+@media (max-aspect-ratio: 4/5) {
+  .login-video__cielo {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 260%;
+    object-fit: cover;
+    object-position: 50% 0;
+    filter: blur(6px);
+    transform: scale(1.05);
+  }
+  .login-video__medio {
+    top: auto;
+    bottom: 0;
+    height: 44%;
+    object-position: 55% 60%;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 16%);
+  }
+}
+/* Teléfonos chicos: la escena va con la página (ver login.css); el video también */
+@media (max-height: 700px) and (orientation: portrait) and (max-width: 640px) {
+  .login--carretera .login-video { position: absolute; }
+}

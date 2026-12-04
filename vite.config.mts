@@ -9,7 +9,9 @@ export default defineConfig({
   // El .env vive en la raíz del proyecto (no en src). Solo se exponen al navegador las variables que empiezan con VITE_
   envDir: '..',
   base: '/app/',
-  publicDir: false,
+  // public/ (videos y fotos del inicio de sesión en public/media/login/) se publica en /app/: en desarrollo lo sirve Vite
+  // y al compilar se copia a dist/app/media/, que sirve server.js
+  publicDir: '../public',
   plugins: [react(), idiomaOcr()],
   build: {
     outDir: '../dist/app',
