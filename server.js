@@ -52,6 +52,8 @@ app.use(require('helmet')({
             imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
             connectSrc: ["'self'", 'https:', 'wss:'],
             frameSrc: ["'self'", 'blob:', 'https:'],
+            // Video del inicio de sesión: del mismo dominio, reproducido desde una copia en memoria (blob:)
+            mediaSrc: ["'self'", 'blob:'],
             objectSrc: ["'none'"],
             baseUri: ["'self'"],
             frameAncestors: ["'self'"],
@@ -606,6 +608,10 @@ app.use((req, res, next) => {
 // ── App nueva (React, compilada por `npm run build` en dist/app) ─────────────
 // Archivos con hash → caché larga; cualquier otra ruta de /app → index.html (rutas del cliente).
 const DIST_APP = path.join(__dirname, 'dist', 'app');
+// Videos y fotos del inicio de sesión (public/media/login/, copiados a dist/app/media/ al compilar). Un archivo que falta da 404,
+// no el index.html de /app: así el login vuelve solo a la carretera dibujada.
+app.use('/app/media', express.static(path.join(DIST_APP, 'media'), { maxAge: '7d', index: false, dotfiles: 'deny' }));
+app.use('/app/media', (req, res) => res.status(404).type('text/plain').send('Archivo no encontrado'));
 app.use('/app/assets', express.static(path.join(DIST_APP, 'assets'), { maxAge: '1y', immutable: true, index: false }));
 // Un archivo de compilación que ya no existe (la página quedó de una versión anterior) debe dar 404,
 // no el index.html: si no, el navegador lo rechaza con "MIME type text/html" y la página se rompe.
