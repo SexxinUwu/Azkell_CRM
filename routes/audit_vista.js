@@ -136,7 +136,7 @@ module.exports = (db) => {
             if (err2) return res.status(500).json({ error: err2.message });
             // Quién y cuándo: última petición que anuló (o que dejó «Rechazado») cada documento
             pool.query(
-              `SELECT id, fecha, usuario, metodo, ruta, body_resumen FROM log_auditoria
+              `SELECT id, ${vista.fechaUtcSql()} AS fecha, usuario, metodo, ruta, body_resumen FROM log_auditoria
                WHERE metodo IN ('PUT', 'PATCH', 'POST') AND (status_codigo IS NULL OR status_codigo < 400)
                  AND (ruta REGEXP '/almacen/entradas/[^/]+/(anular|estado)$' OR ruta REGEXP '/almacen/salidas/[^/]+$')
                ORDER BY id`,
