@@ -284,7 +284,7 @@
 .camion__haz {
   position: absolute;
   left: 98%;
-  top: 62%;
+  top: 70%;
   width: 70%;
   height: 46%;
   translate: 0 -30%;
@@ -349,7 +349,7 @@
 /* Computadora y tablet horizontal: el camión cabe a la izquierda de la tarjeta (centrada, ~25.5rem)
    sin quedar debajo de ella */
 @media (orientation: landscape) and (min-height: 521px) {
-  .camion { width: clamp(260px, min(36vw, 46vw - 220px), 680px); }
+  .camion { width: clamp(300px, min(40vw, 48vw - 200px), 760px); }
 }
 /* Tablet vertical: pantalla alta, el camión crece para no quedar perdido en la pista */
 @media (orientation: portrait) and (min-width: 641px) {

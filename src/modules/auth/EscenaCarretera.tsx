@@ -284,13 +284,14 @@ export function EscenaCarretera({ camion = null, encendido = false, arrancando =
   );
 }
 
-// Camión del modelo 3D de Placas (tracto Freightliner Cascadia con su semirremolque furgón), visto de perfil.
-// Las imágenes salen del mismo modelo 3D: el cuerpo trae huecos donde van las ruedas, y las ruedas
-// van debajo para que giren y queden detrás de guardafangos y loderas. La marca va encima, con los colores de cada empresa.
-// Cuadro de 1800 × 403 (19,8 m × 4,4 m).
-const RUEDAS = [146.3, 265.4, 384.4, 1062.5, 1182.4, 1646];
-const RUEDA_Y = 342;
-const RUEDA_R = 47.3;
+// Camión del modelo 3D de Placas (tracto Scania P460 con su semirremolque furgón de 3 ejes), visto de perfil.
+// Las imágenes salen del visor 3D, con su misma luz de estudio y reflejos: el cuerpo trae huecos donde van
+// las ruedas, y las ruedas van debajo para que giren y queden detrás de guardafangos y loderas.
+// La marca va encima, con los colores de cada empresa. Cuadro de 3000 × 758 (17,6 m × 4,4 m).
+const RUEDAS = [275, 498.7, 722.4, 2085.4, 2717.3];
+const RUEDA_Y = 643.3;
+const RUEDA_R = 88.8;
+const LETRA = 'Helvetica Neue, Arial, sans-serif';
 
 function Camion({ estado, luces, arrancando, fijo, marca }: { estado: 'parado' | 'sale' | 'llega'; luces: boolean; arrancando?: boolean; fijo: boolean; marca: 'marsisa' | 'azkell' }) {
   const sale = estado === 'sale';
@@ -307,23 +308,27 @@ function Camion({ estado, luces, arrancando, fijo, marca }: { estado: 'parado' |
       onAnimationComplete={() => { if (llega) setEstacionado(true); }}
     >
       <span className="camion__charco" />
-      <svg viewBox="0 0 1800 403" className="camion__svg">
+      <svg viewBox="0 0 3000 758" className="camion__svg">
         <defs>
           <radialGradient id="cam-sombra" cx="0.5" cy="0.5" r="0.5">
             <stop offset="0" stopColor="#000" stopOpacity="0.5" /><stop offset="1" stopColor="#000" stopOpacity="0" />
           </radialGradient>
-          {/* Volumen del furgón: más claro arriba y hacia el frente (de donde viene la luz) */}
+          {/* Volumen del furgón: más claro arriba y hacia el frente (de donde viene la luz), algo de polvo abajo */}
           <linearGradient id="cam-panel" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#fff" stopOpacity="0.35" /><stop offset="0.45" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#5a4632" stopOpacity="0.16" />
+            <stop offset="0" stopColor="#fff" stopOpacity="0.3" /><stop offset="0.4" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#6e5034" stopOpacity="0.18" />
           </linearGradient>
           <linearGradient id="cam-luz" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#000" stopOpacity="0.08" /><stop offset="0.6" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#fff" stopOpacity="0.1" />
+            <stop offset="0" stopColor="#000" stopOpacity="0.07" /><stop offset="0.6" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#fff" stopOpacity="0.08" />
           </linearGradient>
+          {/* Cinta reflectiva roja y blanca del semirremolque */}
+          <pattern id="cam-cinta" width="64" height="14" patternUnits="userSpaceOnUse">
+            <rect width="32" height="14" fill="#c9262a" /><rect x="32" width="32" height="14" fill="#eeeeee" />
+          </pattern>
         </defs>
 
         {/* Sombra en la pista y contacto de cada llanta */}
-        <ellipse cx="900" cy="393" rx="905" ry="13" fill="url(#cam-sombra)" />
-        {RUEDAS.map(x => <ellipse key={x} cx={x} cy="389" rx="46" ry="5" fill="#000" opacity="0.5" />)}
+        <ellipse cx="1500" cy="744" rx="1510" ry="22" fill="url(#cam-sombra)" />
+        {RUEDAS.map(x => <ellipse key={x} cx={x} cy="733" rx="86" ry="9" fill="#000" opacity="0.5" />)}
 
         <g className="camion__ruedas">
           {RUEDAS.map(x => (
@@ -332,21 +337,23 @@ function Camion({ estado, luces, arrancando, fijo, marca }: { estado: 'parado' |
         </g>
 
         <g className="camion__cuerpo">
-          <image href={cuerpoUrl} x="0" y="0" width="1800" height="403" />
-          {/* Costado del furgón: volumen y marca */}
-          <rect x="18" y="19" width="1210" height="225" fill="url(#cam-panel)" />
-          <rect x="18" y="19" width="1210" height="225" fill="url(#cam-luz)" />
-          <path d="M120 236 L240 28 L285 28 L165 236 Z" style={{ fill: 'var(--marca-1)' }} />
-          <path d="M180 236 L300 28 L350 28 L230 236 Z" style={{ fill: 'var(--marca-2)' }} />
-          <path d="M245 236 L365 28 L420 28 L300 236 Z" style={{ fill: 'var(--marca-3)' }} />
-          <text x="470" y="166" textLength="710" lengthAdjust="spacingAndGlyphs" fontSize="104" fontWeight="800" fontFamily="Helvetica Neue, Arial, sans-serif" style={{ fill: 'var(--marca-texto)' }}>AZKELL FLEET</text>
+          <image href={cuerpoUrl} x="0" y="0" width="3000" height="758" />
+          {/* Costado del furgón: volumen, marca y cinta reflectiva */}
+          <rect x="33" y="34" width="2278" height="426" fill="url(#cam-panel)" />
+          <rect x="33" y="34" width="2278" height="426" fill="url(#cam-luz)" />
+          <path d="M1650 452 L1850 42 L1925 42 L1725 452 Z" style={{ fill: 'var(--marca-1)' }} />
+          <path d="M1760 452 L1960 42 L2040 42 L1840 452 Z" style={{ fill: 'var(--marca-2)' }} />
+          <path d="M1875 452 L2075 42 L2165 42 L1965 452 Z" style={{ fill: 'var(--marca-3)' }} />
+          <text x="172" y="300" fontSize="236" fontWeight="800" letterSpacing="10" fontFamily={LETRA} fill="#000" opacity="0.07">AZKELL</text>
+          <text x="166" y="294" fontSize="236" fontWeight="800" letterSpacing="10" fontFamily={LETRA} style={{ fill: 'var(--marca-texto)' }}>AZKELL</text>
+          <text x="176" y="392" fontSize="72" fontWeight="600" letterSpacing="38" fontFamily={LETRA} fill="#6f6f6f">FLEET · PERÚ</text>
+          <rect x="40" y="484" width="2266" height="14" fill="url(#cam-cinta)" />
         </g>
 
         <g className="camion__luces">
-          <rect x="1744" y="262" width="34" height="28" rx="6" className="camion__faro" />
-          {[318, 592, 865, 1138].map(x => <rect key={x} x={x - 7} y="234" width="14" height="9" rx="3" className="camion__galibo" />)}
-          <rect x="1438" y="36" width="16" height="9" rx="3" className="camion__galibo" />
-          <rect x="30" y="330" width="22" height="16" rx="3" className="camion__stop" />
+          <rect x="2912" y="548" width="64" height="48" rx="8" className="camion__faro" />
+          {[596, 1110, 1621, 2134].map(x => <rect key={x} x={x - 12} y="440" width="24" height="14" rx="4" className="camion__galibo" />)}
+          <rect x="62" y="624" width="30" height="26" rx="5" className="camion__stop" />
         </g>
       </svg>
       <span className="camion__haz" />
