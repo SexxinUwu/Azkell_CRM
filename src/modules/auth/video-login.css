@@ -20,6 +20,8 @@
 .login-video__capa--visible { opacity: 1; }
 /* La primera vez (al abrir el login) el fundido es más corto */
 .login-video__capa:first-child { transition-duration: 0.9s; }
+/* En la bienvenida la foto ya está en la caché: aparece sin fundido, igual que en el login */
+.welcome .login-video__capa { transition: none; }
 
 /* El cuadro se ancla arriba y es más alto que la pantalla: se recorta la franja de abajo (berma) y el camión
    baja hasta quedar bajo la tarjeta. --alto-video sube o baja el camión. */
@@ -49,11 +51,8 @@
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0) 26%, rgba(0, 0, 0, 0) 78%, rgba(0, 0, 0, 0.4) 100%);
 }
 
-/* Con el video a la vista, la carretera dibujada deja de pintarse (después del fundido) */
-.login--video .escena {
-  visibility: hidden;
-  transition: visibility 0s 1s;
-}
+/* Con el video, la carretera dibujada no se pinta (ni en el login ni en la bienvenida): no se mezclan */
+.login--video .escena { visibility: hidden; }
 
 /* Pantallas 16:10: la tarjeta ocupa más alto, el camión baja un poco más */
 @media (max-aspect-ratio: 17/10) and (min-aspect-ratio: 3/2) {

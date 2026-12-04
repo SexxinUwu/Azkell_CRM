@@ -52,7 +52,7 @@ export function LoginPage() {
   const [codigo, setCodigo] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
   // Con el video del camión a la vista, la carretera dibujada de abajo deja de pintarse y la tarjeta va a un lado
-  const [conVideo, setConVideo] = useState(false);
+  const [conVideo, setConVideo] = useState(true);
   const welcomeName = useRef('');
   const salio = useRef(false);
   const { fase, hora, min } = useHoraLima();

@@ -27,7 +27,7 @@ interface Props {
   fase: Fase;
   /** Solo la foto fija, sin video (Reducir movimiento) */
   fijo?: boolean;
-  /** Avisa cuando la foto o el video ya cubren la pantalla: la carretera dibujada de abajo deja de pintarse */
+  /** true mientras el video (o su foto) esté disponible: la carretera dibujada no se pinta. false si falló: vuelve la carretera */
   onListo?: (listo: boolean) => void;
 }
 
@@ -56,8 +56,8 @@ export function VideoLogin({ fase, fijo = false, onListo }: Props) {
   }, [archivo]);
 
   const ultima = capas[capas.length - 1];
-  const hayListo = capas.some(c => listas[c.id]);
-  useEffect(() => { onListo?.(hayListo && !fallo); }, [hayListo, fallo, onListo]);
+  // La carretera dibujada se oculta desde el inicio (no se ve un fundido entre las dos); solo vuelve si el video falla
+  useEffect(() => { onListo?.(!fallo); }, [fallo, onListo]);
 
   // Cuando la capa nueva ya se ve, las de abajo se retiran después del fundido
   useEffect(() => {
@@ -113,7 +113,7 @@ function CapaVideo({ archivo, soloFoto, visible, onListo, onFalla }: { archivo: 
     if (!url) return;
     const vids = [a.current!, b.current!];
     let act = 0, cambiando = false, raf = 0, t = 0;
-    vids[0].play().then(() => setCorriendo(true)).catch(() => { /* reproducción automática bloqueada: queda la foto */ });
+    vids[0].play().catch(() => { /* reproducción automática bloqueada: queda la foto */ });
     const mirar = () => {
       const v = vids[act];
       if (!cambiando && v.duration && v.currentTime >= v.duration - FUNDIDO_BUCLE) {
@@ -150,6 +150,8 @@ function CapaVideo({ archivo, soloFoto, visible, onListo, onFalla }: { archivo: 
           preload="auto"
           disablePictureInPicture
           disableRemotePlayback
+          // Se muestra cuando de verdad corre (la promesa de play() no siempre avisa)
+          onPlaying={() => setCorriendo(true)}
         />
       ))}
     </div>
