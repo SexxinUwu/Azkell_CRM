@@ -13,7 +13,6 @@ import { SegmentedControl } from '../../core/ui/SegmentedControl';
 import { Sheet } from '../../core/ui/Sheet';
 import { useProveedores } from '../almacen/api';
 import { SelectorReformadora } from './ntl-reformadora';
-import { CampoGuiaGre } from './ntl-guia-gre';
 
 interface LlantaEval { codigo: string; medida: string | null }
 
@@ -78,7 +77,9 @@ export function DespacharEvaluacionSheet({ open, onClose, llantas, onHecho }: {
           {llantas.map(l => <span key={l.codigo} className="nla-codigo">{l.codigo}</span>)}
         </div>
         <SelectorReformadora value={proveedorId} onChange={setProveedorId} />
-        <CampoGuiaGre value={guia} onChange={setGuia} ruc={proveedor?.ruc} nombre={proveedor?.nombre} />
+        <Field label="Guía de remisión">
+          {p => <TextInput {...p} value={guia} maxLength={100} placeholder="Ej: T001-00045" onChange={e => setGuia(e.target.value)} />}
+        </Field>
         <Field label="Observación (opcional)">
           {p => <TextInput {...p} value={obs} maxLength={200} onChange={e => setObs(e.target.value)} />}
         </Field>

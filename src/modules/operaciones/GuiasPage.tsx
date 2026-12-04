@@ -95,8 +95,7 @@ export function GuiasPage() {
   const [puntosAbierto, setPuntosAbierto] = useState(false);
   const [vincular, setVincular] = useState<Guia | null>(null);
   const [emitir, setEmitir] = useState<Guia | null>(null);
-  // ?abrir=<id> abre la ficha de esa guía (enlace desde el despacho de llantas a la reformadora)
-  const [abiertaId, setAbiertaId] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('abrir')) || null);
+  const [abiertaId, setAbiertaId] = useState<number | null>(null);
   const [sincronizando, setSincronizando] = useState<number | 'todas' | null>(null);
   const datos = guias.data ?? [];
   const puedeCrear = can('op_guias_remision.crear', 'op_guias_remision.editar');

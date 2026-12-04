@@ -17,7 +17,6 @@ import { Sheet } from '../../core/ui/Sheet';
 import { useToast } from '../../core/ui/Toast';
 import { useDetraccionTipos, useProveedores, useTipoCambioSunat } from '../almacen/api';
 import { SelectorReformadora } from './ntl-reformadora';
-import { CampoGuiaGre } from './ntl-guia-gre';
 import './NeumaticosReencauche.css';
 
 const num = (s: string) => {
@@ -337,7 +336,6 @@ export function DespacharReformadoraSheet({ open, onClose, onHecho }: { open: bo
   const toast = useToast();
   const qc = useQueryClient();
   const ordenes = useOrdenesReencauche(open);
-  const proveedores = useProveedores();
   const [ocId, setOcId] = useState('');
   const [guia, setGuia] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -349,8 +347,6 @@ export function DespacharReformadoraSheet({ open, onClose, onHecho }: { open: bo
   const listas = lista.filter(o => o.aprobada && o.pendientes > 0);
   const esperando = lista.filter(o => !o.aprobada && o.pendientes > 0);
   const elegida = listas.find(o => o.oc_id === ocId) ?? null;
-  // RUC de la reformadora de la orden (por su nombre), para sugerir sus GRE
-  const rucElegida = elegida ? (proveedores.data ?? []).find(x => x.nombre.trim().toUpperCase() === elegida.proveedor.trim().toUpperCase())?.ruc ?? null : null;
 
   async function despachar() {
     if (!elegida) { setError('Elige una orden aprobada.'); return; }
@@ -401,7 +397,9 @@ export function DespacharReformadoraSheet({ open, onClose, onHecho }: { open: bo
               )}
             </Field>
           )}
-          <CampoGuiaGre value={guia} onChange={setGuia} ruc={rucElegida} nombre={elegida?.proveedor} />
+          <Field label="Guía de remisión">
+            {p => <TextInput {...p} value={guia} placeholder="Ej: T001-00045" onChange={e => setGuia(e.target.value)} />}
+          </Field>
           {esperando.length > 0 && (
             <p className="t-callout c-secondary" style={{ margin: 0 }}>
               Esperando aprobación: {esperando.map(o => `${o.oc_id} (${o.pendientes})`).join(', ')}.

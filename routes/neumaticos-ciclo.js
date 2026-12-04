@@ -807,40 +807,6 @@ module.exports = function (db) {
     });
 
     // Órdenes de servicio de reencauche abiertas (con llantas pendientes de despacho o ya en la reformadora), para la pantalla de despacho
-    // GRE para la guía del despacho a la reformadora (tabla gre_guias de Operaciones, solo lectura).
-    // ?ruc= y ?nombre= de la reformadora: sus guías van primero (como destinataria o remitente); ?numero= busca una exacta.
-    // Así la guía escrita en el despacho queda enlazada con su GRE registrada (emitida o recibida).
-    router.get('/guias-gre', async (req, res) => {
-        try {
-            if (!tienePermiso(req, PERMISO_VER, 'l')) throw aviso(403, `Sin permiso (${PERMISO_VER}) para ver neumáticos`);
-            const ruc = txt(req.query.ruc).replace(/\D/g, '').slice(0, 11);
-            const nombre = txt(req.query.nombre).toUpperCase().replace(/\s+/g, ' ').slice(0, 120);
-            const numero = txt(req.query.numero).toUpperCase().replace(/\s+/g, '').slice(0, 30);
-            const cols = `id, origen, tipo, numero_completo, DATE_FORMAT(fecha_emision, '%Y-%m-%d') AS fecha,
-                          remitente_ruc, remitente_nombre, destinatario_doc, destinatario_nombre, estado, apisunat_status`;
-            let filas = [];
-            try {
-                if (numero) {
-                    [filas] = await pool(req).query(
-                        `SELECT ${cols} FROM gre_guias WHERE UPPER(REPLACE(numero_completo, ' ', '')) = ? ORDER BY id DESC LIMIT 1`, [numero]);
-                } else {
-                    const donde = []; const params = [];
-                    if (ruc) { donde.push('destinatario_doc = ? OR remitente_ruc = ?'); params.push(ruc, ruc); }
-                    if (nombre) { donde.push('UPPER(destinatario_nombre) = ? OR UPPER(remitente_nombre) = ?'); params.push(nombre, nombre); }
-                    if (!donde.length) return res.json({ ok: true, data: [] });
-                    [filas] = await pool(req).query(
-                        `SELECT ${cols} FROM gre_guias WHERE (${donde.join(' OR ')}) AND fecha_emision >= DATE_SUB(CURDATE(), INTERVAL 180 DAY)
-                         ORDER BY fecha_emision DESC, id DESC LIMIT 8`, params);
-                }
-            } catch (err) {
-                if (!sinTabla(err)) throw err;
-            }
-            res.json({ ok: true, data: filas });
-        } catch (err) {
-            responder(res, err);
-        }
-    });
-
     // Reformadoras conocidas: los proveedores que ya evaluaron llantas o tienen órdenes de reencauche (por nombre e id).
     // La pantalla las ofrece primero; el resto de proveedores queda detrás de «Ver todos los proveedores».
     router.get('/reformadoras', async (req, res) => {
