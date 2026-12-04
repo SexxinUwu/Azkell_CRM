@@ -375,7 +375,7 @@ module.exports = function globalRBAC(req, res, next) {
     }
     else if (path.startsWith('/taller-personal') || path.startsWith('/taller/personal')) mod = otros('pers_mant');
     // Órdenes de trabajo: ingreso y OT, sus servicios y su PDF (el POST solo convierte el documento, no guarda nada)
-    else if (path.startsWith('/ordenes') || path.startsWith('/taller/generar_ot') || path.startsWith('/ot-servicios') || path.startsWith('/taller/ot-servicios')) {
+    else if (path.startsWith('/ordenes') || path.startsWith('/taller/ordenes-trabajo') || path.startsWith('/taller/generar_ot') || path.startsWith('/ot-servicios') || path.startsWith('/taller/ot-servicios')) {
         mod = ['ot', ...compat('status_rampa', 'trabajos_ot'), ...leer('reportes_ot', 'sal_inv')];
     }
     else if (path === '/ot-pdf') { mod = ['ot', 'trabajos_ot', 'reportes_ot']; accion = 'l'; }
