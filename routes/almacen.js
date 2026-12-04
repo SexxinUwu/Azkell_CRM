@@ -2208,7 +2208,10 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 let servicio = svc[0];
                 if (!servicio && banda) {
                     const nombre = `Servicio de reencauche ${medida} banda ${banda}`;
-                    const idServ = await new Promise((ok, no) => _generarCodigoAlmacen('SERV', null, (e, v) => (e ? no(e) : ok(v))));
+                    // Se numera con la misma conexión: así dos bandas nuevas en la misma orden no reciben el mismo código
+                    const [ult] = await conn.query(
+                        "SELECT id FROM inventario WHERE id LIKE 'SERV-%' ORDER BY CAST(SUBSTRING_INDEX(id, '-', -1) AS UNSIGNED) DESC LIMIT 1 FOR UPDATE");
+                    const idServ = `SERV-${String((ult.length ? parseInt(String(ult[0].id).split('-').pop(), 10) || 0 : 0) + 1).padStart(4, '0')}`;
                     await conn.query(
                         `INSERT INTO inventario (id, descripcion, articulo, familia, unidad, tipo, moneda, costo_referencial, costo_soles, estado_art)
                          VALUES (?, ?, ?, 'NEUMATICOS', 'Servicio', 'Servicio', 'PEN', 0, 0, 'Activo')`, [idServ, nombre, nombre]);
