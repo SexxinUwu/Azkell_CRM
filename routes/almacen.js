@@ -4033,6 +4033,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                 // 2b. Orden de servicio de reencauche: cada llanta vuelve aprobada (R+1 a Reencauche, con el costo de la línea) o rechazada
                 await resolverReencaucheDeRecepcion(conn, {
                     ocId: oc_id, recepcionId, items, usuario: usuario || 'Almacén Central', fecha: fechaHoraSQL, tipoRecepcion,
+                    tipoCambio: esUSD ? tipoCambio : 1,
                 });
 
                 // 3. Llantas que llegan: cada unidad entra a Neumáticos como "Sin código de fuego" (flujo aprobado)
@@ -4047,6 +4048,7 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
                         await crearLlantasDeRecepcion(conn, {
                             recepcionId, linea, inventarioId: art.id, familia: art.familia, marca: art.marca,
                             cantidad: it.cantidad_recibida, costoUnitario: it.costo_unitario,
+                            tipoCambio: String(it.moneda || (oc && oc.moneda) || 'PEN').toUpperCase() === 'USD' ? tipoCambio : 1,
                             usuario: usuario || 'Almacén Central', fecha: fechaHoraSQL,
                         });
                     }

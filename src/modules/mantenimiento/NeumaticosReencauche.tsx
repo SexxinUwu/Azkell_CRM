@@ -3,7 +3,8 @@
 //   GET  /neumaticos/ordenes-reencauche            órdenes abiertas
 //   POST /neumaticos/despachar-reformadora         { oc_id, guia }
 // La orden sigue su aprobación normal; solo una orden aprobada se puede despachar. Las llantas vuelven al recepcionar la orden.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Paperclip, X } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../core/api/client';
 import { haptic } from '../../core/lib/haptics';
@@ -48,6 +49,9 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
   const [tc, setTc] = useState('');
   const [igv, setIgv] = useState<'sin_igv' | 'incluido' | 'mas_igv'>('sin_igv');
   const [cotizacion, setCotizacion] = useState('');
+  // PDF o foto de la cotización: se sube a la orden recién generada (Gerencia la ve al aprobar)
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const inputArchivo = useRef<HTMLInputElement>(null);
   const [detCodigo, setDetCodigo] = useState('');
   const [detPct, setDetPct] = useState('');
   const [detTc, setDetTc] = useState('');
@@ -61,7 +65,7 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
   useEffect(() => {
     if (!open) return;
     setProveedorId(null); setPrecios({}); setBandas({}); setCondicion('credito'); setDias('30'); setObs(''); setError(null);
-    setMoneda('PEN'); setTc(''); setIgv('sin_igv'); setCotizacion(''); setDetCodigo(''); setDetPct(''); setDetTc(''); setDetFecha('');
+    setMoneda('PEN'); setTc(''); setIgv('sin_igv'); setCotizacion(''); setArchivo(null); setDetCodigo(''); setDetPct(''); setDetTc(''); setDetFecha('');
   }, [open]);
 
   // Con aptas de una evaluación, la reformadora viene elegida (por id o, si no, por nombre)
@@ -135,7 +139,17 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
       });
       if (r.ok === false) throw new Error(r.error ?? 'No se pudo generar la orden');
       haptic('success');
-      toast(`Orden ${r.id ?? ''} generada: queda pendiente de aprobación`);
+      let sinArchivo = false;
+      if (archivo && r.id) {
+        try {
+          const fd = new FormData();
+          fd.append('archivo', archivo);
+          await api(`/almacen/entradas/${encodeURIComponent(r.id)}/archivo/cotizacion`, { method: 'POST', body: fd });
+        } catch { sinArchivo = true; }
+      }
+      toast(sinArchivo
+        ? `Orden ${r.id} generada, pero no se pudo adjuntar la cotización: súbela desde el detalle de la orden en Almacén`
+        : `Orden ${r.id ?? ''} generada: queda pendiente de aprobación`, sinArchivo ? 'error' : undefined);
       await qc.invalidateQueries({ queryKey: ['mant', 'neumaticos'] });
       await qc.invalidateQueries({ queryKey: ['almacen'] });
       onHecho();
@@ -189,6 +203,17 @@ export function GenerarOrdenReencaucheSheet({ open, onClose, llantas, onHecho, r
         <Field label="N° de cotización (opcional)">
           {p => <TextInput {...p} value={cotizacion} placeholder="Ej. NP/CL-01-540_2026" onChange={e => setCotizacion(e.target.value)} />}
         </Field>
+        <input ref={inputArchivo} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*" hidden
+          onChange={e => { const f = e.target.files?.[0]; if (f) setArchivo(f); e.target.value = ''; }} />
+        <div className="gor-archivo">
+          <Paperclip size={16} aria-hidden />
+          <span className="gor-archivo__txt">
+            <strong>{archivo ? archivo.name : 'Cotización de la reformadora'}</strong>
+            <small className="c-secondary">{archivo ? 'Se adjunta a la orden al generarla' : 'PDF o foto: Gerencia la ve al aprobar'}</small>
+          </span>
+          <Button size="sm" variant="secondary" onClick={() => inputArchivo.current?.click()} disabled={enviando}>{archivo ? 'Cambiar' : 'Adjuntar'}</Button>
+          {archivo && <button type="button" className="gor-archivo__quitar" aria-label="Quitar la cotización" onClick={() => setArchivo(null)}><X size={16} /></button>}
+        </div>
         <div className="gor-bloque">
           <div className="gor-bloque__cab">
             <span className="gor-bloque__titulo">Banda de cada llanta</span>

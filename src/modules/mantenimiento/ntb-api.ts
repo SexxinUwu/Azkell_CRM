@@ -89,7 +89,7 @@ export type ResultadoReencauche = 'aprobada' | 'rechazada';
 
 export type Movimiento =
   | { clase: 'instalar'; codigo: string; placa: string; posicion: string; km: number }
-  | { clase: 'retirar'; codigo: string; placa: string; posicion: string; km: number; destino: DestinoRetiro }
+  | { clase: 'retirar'; codigo: string; placa: string; posicion: string; km: number; destino: DestinoRetiro; observacion?: string }
   | { clase: 'devolver'; codigo: string }
   | { clase: 'rotar'; codigo: string; placa: string; posicion_destino: string; km: number | null }
   | {
@@ -107,7 +107,7 @@ export function ejecutarMovimiento(m: Movimiento): Promise<void> {
     return enviar('/neumaticos/instalar', { codigo: m.codigo, placa: m.placa, posicion: m.posicion, km: m.km });
   }
   if (m.clase === 'retirar') {
-    return enviar('/neumaticos/retirar', { codigo: m.codigo, placa: m.placa, posicion: m.posicion, km: m.km, destino: m.destino });
+    return enviar('/neumaticos/retirar', { codigo: m.codigo, placa: m.placa, posicion: m.posicion, km: m.km, destino: m.destino, observacion: m.observacion });
   }
   if (m.clase === 'rotar') {
     return enviar('/neumaticos/rotar', { codigo: m.codigo, placa: m.placa, posicion_destino: m.posicion_destino, ...(m.km != null ? { km: m.km } : {}) });
@@ -127,7 +127,7 @@ export function ejecutarMovimiento(m: Movimiento): Promise<void> {
  * y después se instala la que viene de bodega. Si la instalación falla, la primera ya salió: se avisa con claridad.
  */
 export async function ejecutarIntercambio(
-  saliente: { codigo: string; placa: string; posicion: string; destino: DestinoRetiro; km: number },
+  saliente: { codigo: string; placa: string; posicion: string; destino: DestinoRetiro; km: number; observacion?: string },
   entrante: { codigo: string; placa: string; posicion: string; km: number },
 ): Promise<void> {
   await ejecutarMovimiento({ clase: 'retirar', ...saliente });

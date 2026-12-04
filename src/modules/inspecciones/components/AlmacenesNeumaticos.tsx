@@ -243,6 +243,7 @@ export const AlmacenesNeumaticos = forwardRef<AlmacenesHandle, AlmacenesProps>(f
       if (!dialogo.destino) { setError('Elige a dónde va la llanta: Retén, reforma o descarte.'); return; }
       // Descarte y reforma piden su permiso. Sin permiso se avisa y no se envía nada.
       if (dialogo.destino === 'descarte' && !puedeBaja) { setError(AVISO_BAJA); toast(AVISO_BAJA, 'error'); return; }
+      if (dialogo.destino === 'descarte' && observacion.trim().length < 5) { setError('Escribe el motivo del descarte (por ejemplo: banda rota, corte lateral).'); return; }
       if (dialogo.destino === 'reforma' && !puedeReforma) { setError(AVISO_REFORMA); toast(AVISO_REFORMA, 'error'); return; }
     }
     setEnviando(true); setError(null);
@@ -350,7 +351,7 @@ export const AlmacenesNeumaticos = forwardRef<AlmacenesHandle, AlmacenesProps>(f
                 </div>
                 {dialogo.destino === 'descarte' && !puedeBaja && <p className="insp-alm__error" role="alert">{AVISO_BAJA}</p>}
                 {dialogo.destino === 'reforma' && !puedeReforma && <p className="insp-alm__error" role="alert">{AVISO_REFORMA}</p>}
-                <Field label="Observación">{p => <TextInput {...p} value={observacion} onChange={e => setObservacion(e.target.value)} placeholder="Opcional" />}</Field>
+                <Field label={dialogo.destino === 'descarte' ? 'Motivo del descarte' : 'Observación'}>{p => <TextInput {...p} value={observacion} onChange={e => setObservacion(e.target.value)} placeholder={dialogo.destino === 'descarte' ? 'Banda rota, corte lateral…' : 'Opcional'} />}</Field>
               </>
             ) : (
               <p className="insp-alm__texto">Se monta en la posición #{dialogo.posicion} con los datos de la repisa. Después se miden sus remanentes.</p>

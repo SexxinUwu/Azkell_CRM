@@ -133,6 +133,8 @@
 }
 .ga-tabla td { padding: 8px 10px; border-top: 1px solid var(--separator); vertical-align: top; }
 .ga-tabla .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Llantas de reencauche debajo de su línea: sin borde propio, pegadas a la fila de arriba */
+.ga-tabla__llantas td { border-top: 0; padding-top: 0; }
 .ga-resumen { display: flex; flex-direction: column; gap: 8px; font-size: 0.84rem; }
 .ga-resumen__fila { display: flex; justify-content: space-between; gap: var(--s-2); color: var(--label-2); }
 .ga-resumen__fila b { color: var(--label-1); font-variant-numeric: tabular-nums; }

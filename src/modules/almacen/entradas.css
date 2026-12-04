@@ -941,27 +941,5 @@ button.ocf-archivo:hover, .ocf-archivo--encima { border-color: var(--accent); ba
   .ocf-linea:not(.ocf-linea--abierta) { grid-template-areas: 'n res res res res' '. nota nota nota nota'; row-gap: 2px; }
 }
 
-/* Llantas de una orden de reencauche (LlantasReencaucheOrden.tsx): debajo de cada línea, sus llantas con serie, DOT y estado */
-.ocl { margin: 4px 0 2px; padding: 8px 10px; border-radius: 12px; background: var(--fill-subtle); display: flex; flex-direction: column; gap: 6px; container-type: inline-size; }
-.ocl__cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.75rem; color: var(--label-2); font-weight: 600; }
-.ocl__cab .is-mal { color: var(--red-ink); }
-.ocl-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.ocl-llanta { display: grid; grid-template-columns: 18px 84px 104px 48px minmax(0, 1fr) 84px 128px; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 8px; background: var(--surface); font-size: 0.8125rem; }
-.ocl-n { font-size: 0.6875rem; color: var(--label-3); text-align: right; }
-.ocl-codigo { font-family: var(--font-mono); font-weight: 700; font-size: 0.75rem; }
-.ocl-dato { display: flex; flex-direction: column; min-width: 0; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ocl-dato small { font-size: 0.6875rem; color: var(--label-2); }
-.ocl-estado { justify-self: end; padding: 2px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
-.ocl-estado--gris { background: var(--fill); color: var(--label-2); }
-.ocl-estado--ambar { background: var(--amber-tint); color: var(--amber-ink); }
-.ocl-estado--verde { background: var(--green-tint); color: var(--green-ink); }
-.ocl-estado--rojo { background: var(--red-tint); color: var(--red-ink); }
-@container (max-width: 640px) {
-  .ocl-llanta { grid-template-columns: 18px 84px minmax(0, 1fr) 48px auto; row-gap: 2px; }
-  .ocl-n { grid-row: span 2; align-self: start; padding-top: 2px; }
-  .ocl-dato--ancho { grid-column: 2 / 4; }
-  .ocl-estado { grid-column: 5; grid-row: 1; }
-  .ocl-llanta > .ocl-dato:nth-last-child(2) { grid-column: 4 / 6; text-align: right; align-items: flex-end; }
-}
 .oc-recep-linea__debajo { grid-column: 1 / -1; min-width: 0; }
 .oc-recep-linea__debajo:empty { display: none; }

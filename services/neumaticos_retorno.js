@@ -92,7 +92,7 @@ async function aplicarRetornoReencauche(conn, llanta, { resultado = 'aprobada', 
 
     const detalle = [
         proveedor && `Proveedor: ${proveedor}`,
-        `Costo servicio: ${Number(costo) || 0}`,
+        `Costo servicio: S/ ${(Number(costo) || 0).toFixed(2)}`,
         disenio && `Diseño: ${disenio}`,
         rem != null && `Remanente: ${rem} mm`,
         `Vida ${vidaActual} a ${vidaNueva}`,
@@ -105,9 +105,10 @@ async function aplicarRetornoReencauche(conn, llanta, { resultado = 'aprobada', 
  * Dentro de la recepción de una orden: cada llanta que viene en una línea SERV de reencauche se resuelve aprobada o rechazada
  * con la lógica del retorno, con el costo igual al precio unitario de la línea. `items[].llantas_reencauche` =
  * [{ id_neumatico, resultado: 'aprobada' | 'rechazada', remanente, banda }]. Las que no se resuelven siguen en la reformadora;
- * una recepción TOTAL exige resolverlas todas.
+ * una recepción TOTAL exige resolverlas todas. La hoja de vida guarda el costo en soles (`tipoCambio` de la orden si es en dólares);
+ * la fila de la orden lo conserva en la moneda de la orden.
  */
-async function resolverReencaucheDeRecepcion(conn, { ocId, recepcionId, items, usuario, fecha, tipoRecepcion, proveedor }) {
+async function resolverReencaucheDeRecepcion(conn, { ocId, recepcionId, items, usuario, fecha, tipoRecepcion, proveedor, tipoCambio = 1 }) {
     const abiertas = await filasAbiertas(conn, ocId, 'en_reformadora');
     const porId = new Map(abiertas.map(r => [r.id_neumatico, r]));
     const resueltas = new Set();
@@ -115,6 +116,7 @@ async function resolverReencaucheDeRecepcion(conn, { ocId, recepcionId, items, u
     for (const it of (items || [])) {
         const lista = Array.isArray(it.llantas_reencauche) ? it.llantas_reencauche : [];
         const costo = Number(it.costo_unitario) || 0;
+        const costoSoles = Math.round(costo * (Number(tipoCambio) > 0 ? Number(tipoCambio) : 1) * 100) / 100;
         for (const x of lista) {
             const idLlanta = txt(x.id_neumatico);
             const fila = porId.get(idLlanta);
@@ -123,7 +125,7 @@ async function resolverReencaucheDeRecepcion(conn, { ocId, recepcionId, items, u
             const resultado = x.resultado === 'rechazada' ? 'rechazada' : 'aprobada';
             const [hv] = await conn.query('SELECT * FROM neumaticos_hoja_vida WHERE id_neumatico = ? FOR UPDATE', [idLlanta]);
             if (!hv.length) throw aviso(404, `Llanta ${idLlanta} no encontrada`);
-            await aplicarRetornoReencauche(conn, hv[0], { resultado, costo, proveedor, disenio: txt(x.banda) || null, remanente: x.remanente, motivo: txt(x.motivo) || null, usuario, fecha });
+            await aplicarRetornoReencauche(conn, hv[0], { resultado, costo: costoSoles, proveedor, disenio: txt(x.banda) || null, remanente: x.remanente, motivo: txt(x.motivo) || null, usuario, fecha });
             await conn.query(
                 'UPDATE neumaticos_reencauche_oc SET estado = ?, costo = ?, recepcion_id = ?, resuelto_en = ? WHERE id = ?',
                 [resultado, resultado === 'aprobada' ? costo : null, recepcionId, fecha, fila.id]);
