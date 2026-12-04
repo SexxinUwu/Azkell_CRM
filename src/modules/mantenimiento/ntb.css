@@ -308,19 +308,98 @@ button.ntb-pos { cursor: pointer; }
 .ntb-linea__fotos { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 2px 8px; border: 0; border-radius: 999px; background: var(--fill); color: var(--label-2); font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
 .ntb-linea__fotos:hover { background: var(--separator); }
 
-/* En la inspección no hay columna de detalle */
-.ntb-tablero--insp { grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); }
+/* En la inspección: disponibles | unidad | ficha de la llanta elegida */
+.ntb-tablero--insp { grid-template-columns: minmax(230px, 300px) minmax(0, 1fr) minmax(250px, 300px); }
 @media (max-width: 1100px) { .ntb-tablero--insp { grid-template-columns: 1fr; } }
 
 /* En la inspección, Reforma y Descarte van apilados bajo Disponible (como en el boceto) */
 .ntb-tablero--insp .ntb-zonas-par { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1100px) { .ntb-tablero--insp .ntb-zonas-par { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .ntb-tablero--insp .ntb-chips { flex: 1 1 100%; order: 3; justify-content: flex-start; } }
-/* Teléfono: en la inspección el plano va primero (sin bajar hasta él); disponibles, reforma y descarte quedan debajo */
-@media (max-width: 760px) { .ntb-tablero--insp .ntb-centro { order: -1; } }
+/* Teléfono (inspección): todo lo que se mueve queda a mano, sin bajar. Disponibles en una tira horizontal justo encima del plano,
+   reforma y descarte lado a lado justo debajo, y la ficha de la llanta al final. `display: contents` saca a la columna izquierda
+   del medio para que sus piezas se ordenen alrededor del plano. */
+@media (max-width: 760px) {
+  .ntb-tablero--insp { gap: var(--s-3); }
+  .ntb-tablero--insp .ntb-lateral { display: contents; }
+  .ntb-tablero--insp .ntb-bodega { order: 1; padding: var(--s-3); gap: var(--s-2); }
+  .ntb-tablero--insp .ntb-centro { order: 2; }
+  .ntb-tablero--insp .ntb-zonas-par { order: 3; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+  .ntb-tablero--insp .ntb-detalle-col { order: 4; }
+  .ntb-tablero--insp .ntb-asig { margin: 0; font-size: 0.75rem; }
+  .ntb-tablero--insp .ntb-bodega .ntb-grid {
+    display: flex; gap: 8px; max-height: none; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 6px;
+    scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: none;
+  }
+  .ntb-tablero--insp .ntb-bodega .ntb-grid::-webkit-scrollbar { display: none; }
+  .ntb-tablero--insp .ntb-bodega .ntb-tile { flex: 0 0 76px; scroll-snap-align: start; }
+  .ntb-tablero--insp .ntb-bodega .ntb-tile--arrastrable { touch-action: pan-x pan-y; }
+  .ntb-tablero--insp .ntb-bodega .ntb-vacio { margin: 0; padding: var(--s-2) 0; }
+  .ntb-tablero--insp .ntb-zonas-par .ntb-zona { min-height: 0; padding: var(--s-2) var(--s-3); gap: 6px; }
+  .ntb-tablero--insp .ntb-zonas-par .ntb-zona__vacia--area { min-height: 44px; padding: var(--s-2); }
+  /* Plano más bajo y sin la línea de configuración: la tira de disponibles y el último eje caben en la misma pantalla */
+  .ntb-tablero--insp .ntb-centro > .card { padding: var(--s-3); gap: var(--s-2); }
+  .ntb-tablero--insp .ntb-centro > .card > .t-footnote { display: none; }
+  .ntb-tablero--insp .ntb-centro .ntb-chasis { padding: 0; }
+  .ntb-tablero--insp .ntb-centro .ntb-chasis .nv3-vista { height: 360px; min-height: 360px; }
+  .ntb-tablero--insp .ntb-bodega .ntb-col__titulo { font-size: 0.9375rem; }
+}
 /* El aviso del arrastre flota sobre la pantalla: si empujara el contenido, el plano se movería mientras se arrastra y se fallaría al soltar */
 .ntb-banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60; margin: 0; width: max-content; max-width: calc(100vw - 24px); box-shadow: var(--shadow-raised, 0 6px 20px rgba(0,0,0,0.18)); }
+/* Cápsula opaca (el tinte del acento es translúcido y el título se veía a través). No atrapa el puntero: las zonas y posiciones de debajo siguen recibiendo la llanta; solo su botón se toca */
+.ntb-banner {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border: 0.5px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-radius: 999px; padding: 6px 6px 6px 16px; font-size: 0.8125rem; line-height: 1.3;
+  pointer-events: none; animation: ntb-banner-entra 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.ntb-banner button { pointer-events: auto; flex: none; }
+@keyframes ntb-banner-entra { from { opacity: 0; transform: translate(-50%, -8px) scale(0.96); } }
+/* Teléfono: abajo, sobre la barra de navegación, donde no tapa el encabezado y queda al alcance del pulgar */
+@media (max-width: 760px) {
+  .ntb-banner { top: auto; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); width: calc(100vw - 24px); border-radius: 18px; }
+  @keyframes ntb-banner-entra { from { opacity: 0; transform: translate(-50%, 8px) scale(0.96); } }
+}
+@media (prefers-reduced-motion: reduce) { .ntb-banner { animation: none; } }
 
 /* Aviso de «Disponible para uso» en la inspección (solo lo despachado para la placa) */
 .ntb-asig { margin: 0 0 var(--s-2); font-size: 0.8125rem; color: var(--label-2); line-height: 1.35; }
 .ntb-asig__ver { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 700; color: var(--accent-ink); cursor: pointer; text-decoration: underline; }
+/* ── Ficha de la llanta en la inspección (ntb-insp-ficha.tsx): compacta, prefijo nif- ── */
+.nif { gap: 0; }
+.nif-cuerpo { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.nif-cab { display: flex; align-items: center; gap: var(--s-3); }
+.nif-cab__ico { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--fill); color: var(--label-2); }
+.nif-cab__txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.nif-codigo { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 1.0625rem; font-weight: 800; letter-spacing: 0.01em; color: var(--label); }
+.nif-sub { font-size: 0.75rem; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nif-ubi { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; background: var(--fill); color: var(--label-2); }
+.nif-ubi--unidad { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-ink, var(--accent)); }
+.nif-ubi--reforma { background: var(--amber-tint); color: var(--amber-ink); }
+.nif-ubi--descarte { background: var(--red-tint); color: var(--red-ink); }
+.nif-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 0; border-radius: 12px; overflow: hidden; background: var(--separator); }
+.nif-dato { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--surface); min-width: 0; }
+.nif-dato--ancho { grid-column: 1 / -1; }
+.nif-dato dt { font-size: 0.6875rem; font-weight: 600; color: var(--label-3); }
+.nif-dato dd { margin: 0; font-size: 0.8125rem; font-weight: 700; color: var(--label); overflow-wrap: anywhere; }
+.nif-psi, .nif-erres { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.nif-psi svg { color: var(--label-3); }
+.nif-erre { min-width: 34px; padding: 1px 6px; border-radius: 6px; background: var(--fill); text-align: center; }
+.nif-erres__u { font-size: 0.6875rem; font-weight: 600; color: var(--label-3); }
+.nif-nota { margin: 0; font-size: 0.75rem; color: var(--label-3); }
+.nif-nota--ok { color: var(--green-ink, var(--label-2)); font-weight: 700; }
+.nif-subt { display: flex; align-items: center; gap: 6px; margin: var(--s-1) 0 0; padding-top: var(--s-3); border-top: 0.5px solid var(--separator); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--label-3); }
+.nif-movs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+.nif-mov { display: flex; gap: 10px; align-items: flex-start; }
+.nif-mov .ntb-linea__punto { flex: none; width: 9px; height: 9px; margin-top: 5px; box-shadow: none; }
+.nif-mov__cuerpo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nif-mov__titulo { font-size: 0.8125rem; font-weight: 700; color: var(--label); }
+.nif-mov__ruta { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 0.75rem; color: var(--label-2); }
+.nif-mov__ruta svg { color: var(--label-3); flex: none; }
+.nif-mov__meta { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; font-size: 0.6875rem; color: var(--label-3); }
+.nif-hoy { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-style: normal; font-size: 0.625rem; font-weight: 800; text-transform: uppercase; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink, var(--accent)); vertical-align: middle; }
+.nif-vacio { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; min-height: 260px; padding: var(--s-4) var(--s-2); color: var(--label-2); font-size: 0.8125rem; line-height: 1.4; }
+.nif-vacio strong { font-size: 0.9375rem; color: var(--label); }
+.nif-vacio__ico { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--fill); color: var(--label-3); margin-bottom: 4px; }
+.nif-vacio__conteo { margin-top: 6px; font-size: 0.75rem; font-weight: 700; color: var(--label-3); }
+@media (max-width: 1100px) { .nif-vacio { min-height: 0; } }
