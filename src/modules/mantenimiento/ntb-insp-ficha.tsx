@@ -81,9 +81,12 @@ function Ficha({ sel, placa, medicion, onVerTodo }: { sel: SeleccionFicha; placa
   const c = q.data?.cocada ?? null;
   const ultima = (c?.mediciones ?? []).filter(m => m.origen !== 'Alta').slice(-1)[0] ?? null;
 
-  // Lo medido en esta inspección manda; si no, la última medición registrada
+  // Lo medido en esta inspección manda; si no, la última medición registrada; sin inspecciones, la cocada con que llegó (alta o reencauche)
+  const cocadaHoja = c?.actual ?? c?.inicial ?? null;
+  const deFabrica = !medicion && !ultima && llanta.r1 == null && cocadaHoja != null && cocadaHoja > 0;
   const r = medicion ? [num(medicion.r1), num(medicion.r2), num(medicion.r3)]
-    : ultima ? [ultima.interno, ultima.central, ultima.externo] : [llanta.r1 ?? null, llanta.r2 ?? null, llanta.r3 ?? null];
+    : ultima ? [ultima.interno, ultima.central, ultima.externo]
+      : deFabrica ? [cocadaHoja, cocadaHoja, cocadaHoja] : [llanta.r1 ?? null, llanta.r2 ?? null, llanta.r3 ?? null];
   const conR = r.filter((x): x is number => x != null && x > 0);
   const minimo = conR.length ? Math.min(...conR) : (ultima?.minimo ?? remanenteMinimo(llanta));
   const psiEnc = medicion ? num(medicion.psiEncontrado) : null;
@@ -124,6 +127,7 @@ function Ficha({ sel, placa, medicion, onVerTodo }: { sel: SeleccionFicha; placa
         </Dato>
       </dl>
       {!medicion && ultima?.fecha && <p className="nif-nota">Última medición: {fechaHoraTexto(ultima.fecha)}</p>}
+      {deFabrica && <p className="nif-nota">Cocada con que llegó{(f?.vida ?? 0) > 0 ? ' del reencauche' : ''}: aún sin inspecciones</p>}
       {medicion && <p className="nif-nota nif-nota--ok">Medida en esta inspección</p>}
 
       <h3 className="nif-subt"><History size={13} aria-hidden /> Movimientos recientes</h3>

@@ -1033,7 +1033,7 @@ module.exports = function (db) {
 
         const [enStock] = await p.query(
             `SELECT h.id_neumatico, COALESCE(h.codigo_llanta, h.id_neumatico) AS codigo, h.codigo_llanta AS codigo_fuego,
-                    h.marca, h.modelo, h.medida, h.vida, h.estado_ciclo, h.almacen_id
+                    h.marca, h.modelo, h.medida, h.vida, h.estado_ciclo, h.almacen_id, h.remanente_actual, h.remanente_inicial
              FROM neumaticos_hoja_vida h
              WHERE h.estado_ciclo IN ('en_almacen', 'en_reencauche', 'desechado')
              ORDER BY codigo`);
@@ -1148,6 +1148,8 @@ module.exports = function (db) {
         }).sort((a, b) => a.posicion.localeCompare(b.posicion, 'es', { numeric: true }));
 
         // Llanta fuera de la unidad (almacén, reencauche o desecho)
+        // Sin inspecciones (p. ej. una llanta nueva), el remanente es la cocada de la hoja de vida: la de alta o la del último reencauche
+        const mmHoja = v => (v == null || !(Number(v) > 0) ? null : Number(v));
         const aLlanta = (f) => {
             const medicion = porLlanta.get(f.id_neumatico) || null;
             return {
@@ -1160,7 +1162,7 @@ module.exports = function (db) {
                 almacen: NOMBRE_ALMACEN[Number(f.almacen_id)] || null,
                 placa_actual: null,
                 posicion_actual: null,
-                remanente_mm: medicion ? medicion.remanente : null,
+                remanente_mm: medicion ? medicion.remanente : (mmHoja(f.remanente_actual) ?? mmHoja(f.remanente_inicial)),
                 r1: medicion ? medicion.r1 : null,
                 r2: medicion ? medicion.r2 : null,
                 r3: medicion ? medicion.r3 : null,
