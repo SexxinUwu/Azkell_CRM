@@ -281,20 +281,19 @@ export function UsuariosPage() {
         title="Usuarios y roles"
         subtitle={lista.length > 0 ? `${lista.length} usuarios · ${activos} activos · ${admins} admins` : undefined}
         actions={
-          tab === 'Usuarios' && puedeCrear ? (
-            <Button variant="primary" size="sm" icon={<Plus size={15} />} onClick={abrirCrear}>
-              Nuevo usuario
-            </Button>
-          ) : undefined
+          <div className="sis-acciones">
+            <SegmentedControl<typeof TABS[number]> label="Sección" value={tab} onChange={setTab}
+              options={[{ value: 'Usuarios', label: `Usuarios · ${lista.length}` }, { value: 'Roles', label: `Roles · ${roles.length}` }, { value: 'Accesos', label: 'Accesos' }]} />
+            {tab === 'Usuarios' && puedeCrear && (
+              <Button variant="primary" size="sm" icon={<Plus size={15} />} onClick={abrirCrear}>
+                Nuevo usuario
+              </Button>
+            )}
+          </div>
         }
       />}
 
       {isError && <Notice tone="error">{errorMessage(error)}</Notice>}
-
-      {!ocultarCabecera && <div className="sis-tabs">
-        <SegmentedControl<typeof TABS[number]> label="Sección" block value={tab} onChange={setTab}
-          options={[{ value: 'Usuarios', label: `Usuarios · ${lista.length}` }, { value: 'Roles', label: `Roles · ${roles.length}` }, { value: 'Accesos', label: 'Accesos' }]} />
-      </div>}
 
       {isLoading ? <PageLoader /> : (
         <div className={`sis-area sis-area--${tab.toLowerCase()}`}>

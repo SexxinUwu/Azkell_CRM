@@ -261,17 +261,17 @@ const SECCIONES_BASE: NavSection[] = [
   {
     title: 'Configuración',
     items: [
-      // Solo administrador (no se asignan en los roles): usuarios, auditoría, API, empresa, notificaciones e integraciones
-      { key: 'usuarios', label: 'Usuarios', to: '/sistema/usuarios', icon: UserCog, permissions: [ADMIN, SISTEMAS] },
+      // Administrador, Sistemas o quien tenga el permiso del grupo «Sistema» en su rol
+      { key: 'usuarios', label: 'Usuarios', to: '/sistema/usuarios', icon: UserCog, permissions: [ADMIN, SISTEMAS, 'usuarios.ver'] },
       { key: 'superadmin', label: 'Empresas SaaS (SuperAdmin)', to: '/sistema/superadmin', icon: Building2, permissions: [], soloFundador: true, soloEmpresa: 'admin' },
-      { key: 'auditoria', label: 'Auditoría', to: '/sistema/auditoria', icon: History, permissions: [ADMIN, SISTEMAS] },
-      { key: 'api-gateway', label: 'API y desarrolladores', to: '/sistema/api', icon: Code, permissions: [ADMIN, SISTEMAS] },
-      { key: 'asistente-uso', label: 'Uso de la IA', to: '/sistema/asistente-uso', icon: Bot, permissions: [ADMIN, SISTEMAS] },
-      { key: 'empresa', label: 'Empresa', to: '/sistema/empresa', icon: Building2, permissions: [ADMIN, SISTEMAS] },
-      { key: 'notificaciones', label: 'Notificaciones', to: '/sistema/notificaciones', icon: Bell, permissions: [ADMIN, SISTEMAS] },
+      { key: 'auditoria', label: 'Auditoría', to: '/sistema/auditoria', icon: History, permissions: [ADMIN, SISTEMAS, 'mod_auditoria.ver'] },
+      { key: 'api-gateway', label: 'API y desarrolladores', to: '/sistema/api', icon: Code, permissions: [ADMIN, SISTEMAS, 'sis_api.ver'] },
+      { key: 'asistente-uso', label: 'Uso de la IA', to: '/sistema/asistente-uso', icon: Bot, permissions: [ADMIN, SISTEMAS, 'sis_ia_uso.ver'] },
+      { key: 'empresa', label: 'Empresa', to: '/sistema/empresa', icon: Building2, permissions: [ADMIN, SISTEMAS, 'sis_empresa.ver'] },
+      { key: 'notificaciones', label: 'Notificaciones', to: '/sistema/notificaciones', icon: Bell, permissions: [ADMIN, SISTEMAS, 'sis_notificaciones.ver'] },
       { key: 'apariencia', label: 'Apariencia', to: '/perfil', icon: Palette, permissions: [] },
       { key: 'accesibilidad', label: 'Accesibilidad e idioma', to: '/sistema/accesibilidad', icon: Accessibility, permissions: [] },
-      { key: 'integraciones', label: 'Integraciones', to: '/sistema/integraciones', icon: Cog, permissions: [ADMIN, SISTEMAS] },
+      { key: 'integraciones', label: 'Integraciones', to: '/sistema/integraciones', icon: Cog, permissions: [ADMIN, SISTEMAS, 'sis_integraciones.ver'] },
     ],
   },
 ];

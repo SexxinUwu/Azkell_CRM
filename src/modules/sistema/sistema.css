@@ -68,7 +68,15 @@
   .usr-fila { transition: none; }
 }
 
-/* Selector Usuarios / Roles */
+/* Selector Usuarios / Roles / Accesos: en el encabezado, junto al botón de crear */
+.sis-acciones { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; justify-content: flex-end; }
+.sis-acciones .segmented__item { min-height: 2rem; padding: 0 var(--s-3); font-size: 0.8125rem; }
+@media (max-width: 639px) {
+  .page-header:has(.sis-acciones) .page-header__actions { width: 100%; }
+  .sis-acciones { width: 100%; justify-content: stretch; }
+  .sis-acciones .segmented { flex: 1; display: flex; }
+  .sis-acciones .segmented__item { flex: 1; }
+}
 .sis-tabs { margin-bottom: var(--s-4); }
 
 /* En celular el rol va debajo del nombre, para que el nombre tenga espacio */
@@ -115,25 +123,23 @@
 }
 
 /* ─── Página a la medida de la barra lateral ───
-   Escritorio: como Documentos de flota (Page fill), la página llena la ventana; el título empieza a la altura
-   del borde superior de la barra lateral y la zona desplazable termina en su borde inferior. */
+   Escritorio: la página llena la ventana (Page fill); encabezado fijo y solo se desplaza la zona de abajo.
+   Roles: cada columna (roles y módulos) se desplaza por su lado, sin barra de la página. */
 .sis-area { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
 @media (min-width: 1024px) {
   .main:has(.sis-area) { padding-top: var(--s-3); }
-  .page--fill:has(.sis-area) > .page-header { margin-bottom: var(--s-4); }
-  .page--fill:has(.sis-area) .sis-tabs { flex: 0 0 auto; margin-bottom: var(--s-3); }
+  .page--fill:has(.sis-area) > .page-header { margin-bottom: var(--s-4); align-items: center; }
+  .page--fill:has(.sis-area) > .page-header .t-title1 { font-size: 1.625rem; }
+  .page--fill:has(.sis-area) > .page-header .page-header__subtitle { font-size: 0.875rem; }
   .sis-area { flex: 1 1 auto; min-height: 0; }
-  .sis-scroll, .sis-area--roles .drol-lista, .sis-area--roles .drol-det {
+  .sis-scroll {
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: rgba(60, 60, 67, 0.28) transparent;
   }
-  .sis-scroll { flex: 1 1 auto; }
-  /* Roles: la lista y el editor se desplazan cada uno por su lado */
   .sis-area--roles { overflow: hidden; }
-  .sis-area--roles .drol { flex: 1 1 auto; min-height: 0; height: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
-  .sis-area--roles .drol-lista { position: static; padding-right: 2px; }
-  .sis-area--roles .drol-det { padding-bottom: 5rem; }
+  .sis-area--roles .rm { flex: 1 1 auto; }
 }

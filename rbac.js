@@ -68,7 +68,26 @@ module.exports = function globalRBAC(req, res, next) {
     if (SOLO_ADMIN.some(ip => path.startsWith(ip))) {
         // Rol «Sistemas»: abre estas secciones SIN ser administrador (en el resto del sistema se comporta como cualquier rol). La marca solo se pone en la base de datos.
         if (p.sistemas === true) return next();
-        return res.status(403).json({ error: 'Solo un administrador puede usar esta sección.' });
+        // Grupo «Sistema» del catálogo de permisos: cada sección se puede asignar a un rol (ver permisosCatalogo.ts).
+        // Dar o tocar un rol o una cuenta de administrador lo sigue validando cada ruta (server.js).
+        const SECCION_SISTEMA = [
+            [['/usuario', '/roles'], 'usuarios', false],
+            [['/audit', '/log-auditoria'], 'mod_auditoria', true],
+            [['/notificaciones'], 'sis_notificaciones', false],
+            [['/integraciones'], 'sis_integraciones', false],
+            [['/empresa', '/sistema/empresa'], 'sis_empresa', false],
+            [['/sistema/api-keys', '/sistema/webhooks'], 'sis_api', false],
+            [['/sistema/asistente-uso'], 'sis_ia_uso', true],
+        ];
+        const seccion = SECCION_SISTEMA.find(([rutas]) => rutas.some(r => path.startsWith(r)));
+        if (seccion) {
+            const [, clave, soloLeer] = seccion;
+            const letra = soloLeer ? 'l' : ({ GET: 'l', POST: 'c', PUT: 'e', PATCH: 'e', DELETE: 'd' }[req.method] || 'l');
+            const m = p[clave];
+            const ok = m && (m[letra] === 1 || m[letra] === true || m[letra] === '1');
+            if (ok && (!soloLeer || req.method === 'GET')) return next();
+        }
+        return res.status(403).json({ error: 'No tienes permiso para esta sección de Sistema.' });
     }
 
     const methodMap = { GET: 'l', POST: 'c', PUT: 'e', DELETE: 'd' };

@@ -2548,6 +2548,7 @@ function verifyTokenBase(req, res, next) {
             if (!err2 && uRows && uRows.length > 0) {
                 const uObj = uRows[0];
                 req.user.debeCambiarPassword = !!uObj.debe_cambiar_password;
+                req.user.rol_id = uObj.rol_id || null;
                 if (uObj.correo.toLowerCase() === 'admin@azkell.com' || (uObj.rol_id && uObj.rol_es_admin)) {
                     req.user.permisos = JSON.stringify({ admin: true });
                     req.user.rol = uObj.correo.toLowerCase() === 'admin@azkell.com' ? 'Fundador' : (uObj.rol_nombre || 'Administrador');
@@ -4082,6 +4083,8 @@ app.put('/api/roles/:id', (req, res) => {
         const antes = (!errA && filasA && filasA[0]) ? filasA[0] : {};
         const permisos_json = permisosConMarcaSistemas(req.body.permisos_json || '{}', antes.permisos_json);
         if ((es_admin || antes.es_admin) && !esAdminPeticion(req)) return res.status(403).json({ error: 'Solo un administrador puede editar un rol de administrador o darle ese acceso a otro rol.' });
+        // Quien administra usuarios sin ser administrador no puede ampliar los permisos de su propio rol
+        if (req.user && req.user.rol_id && String(req.user.rol_id) === String(id) && !esSistemasPeticion(req)) return res.status(403).json({ error: 'No puedes cambiar los permisos de tu propio rol. Pídeselo a un administrador.' });
         targetDb.query(
             'UPDATE roles SET nombre=?, color=?, permisos_json=?, es_admin=?, orden=? WHERE id=?',
             [nombre, color || '#5865F2', permisos_json || '{}', es_admin ? 1 : 0, orden || 0, id],
@@ -4188,8 +4191,11 @@ async function prepararUsuario(req, conn, idActual) {
     // Solo un administrador puede dar un rol de administrador o crear la cuenta del fundador
     if (((rolFila && rolFila.es_admin) || esFundadorNuevo) && !soyAdmin) return { error: 'Solo un administrador puede asignar un rol de administrador.', codigo: 403 };
     if (idActual) {
-        const [actual] = await consultar(conn, 'SELECT u.correo, r.es_admin, r.permisos_json AS rol_permisos FROM usuarios u LEFT JOIN roles r ON r.id = u.rol_id WHERE u.idUsuario=?', [idActual]);
+        const [actual] = await consultar(conn, 'SELECT u.correo, u.rol_id, r.es_admin, r.permisos_json AS rol_permisos FROM usuarios u LEFT JOIN roles r ON r.id = u.rol_id WHERE u.idUsuario=?', [idActual]);
         if (!actual) return { error: 'El usuario ya no existe.', codigo: 404 };
+        // Sin ser administrador, nadie se cambia de rol a sí mismo (así no se da más permisos)
+        const esMiCuenta = req.user && String(req.user.id || '') === String(idActual);
+        if (esMiCuenta && !esSistemasPeticion(req) && String(actual.rol_id || '') !== String(rolId || '')) return { error: 'No puedes cambiar tu propio rol. Pídeselo a un administrador.', codigo: 403 };
         if (rolTieneMarcaSistemas(actual.rol_permisos) && !esSistemasPeticion(req)) return { error: 'Solo Sistemas o un administrador puede modificar a un usuario de Sistemas.', codigo: 403 };
         const eraFundador = String(actual.correo || '').trim().toLowerCase() === CORREO_FUNDADOR;
         if (eraFundador && String((req.user && req.user.correo) || '').toLowerCase() !== CORREO_FUNDADOR) return { error: 'Solo el fundador puede modificar su propia cuenta.', codigo: 403 };

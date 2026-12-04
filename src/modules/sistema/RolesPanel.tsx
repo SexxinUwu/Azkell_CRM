@@ -1,34 +1,34 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ChevronRight, Plus, Trash2, UserRoundPlus } from 'lucide-react';
+import { ChevronLeft, Plus, Search, Sparkles, Trash2, UserRoundPlus } from 'lucide-react';
 import { Button } from '../../core/ui/Button';
 import { Notice } from '../../core/ui/Display';
 import { ConfirmSheet, Sheet } from '../../core/ui/Sheet';
 import { SegmentedControl } from '../../core/ui/SegmentedControl';
-import { Switch } from '../../core/ui/Switch';
 import { useToast } from '../../core/ui/Toast';
 import { api, errorMessage } from '../../core/api/client';
 import { haptic } from '../../core/lib/haptics';
-import { spring } from '../../core/lib/motion';
+import { spring, springSnappy } from '../../core/lib/motion';
 import { useMediaQuery } from '../../core/lib/useMediaQuery';
 import { COLORES_ROL, MODULOS_PERMISO, type ModuloPermiso } from './permisosCatalogo';
 import { CrearRolAsistente } from './CrearRolAsistente';
-import { Avatar, Buscador, CarruselNiveles, IconoRol, PildoraRol, SelectorColor, SelectorMiembros } from './rolesUi';
+import { Avatar, CarruselNiveles, PildoraRol, SelectorColor, SelectorMiembros } from './rolesUi';
 import {
   ETIQUETA_ACCION, accionesDe, aplicarNivel, armarPermisos, asignarRol, etiquetaGrupo, idDeUsuario, leerPermisos,
   modulosConAcceso, nombreDeUsuario, plural, type Accion, type Borrador, type RolFila, type UsuarioRol,
 } from './rolesLogica';
 import './roles.css';
+import './roles-matriz.css';
 
 export type { RolFila } from './rolesLogica';
 
-// Roles con el lenguaje de Discord: lista de roles con escudo de color, y al entrar a uno,
-// sus permisos como interruptores agrupados, sus miembros y su apariencia.
+// Roles en tres columnas: lista de roles, índice de grupos con su conteo y los módulos del rol.
+// Cada módulo lleva sus acciones como botones (Crear, Editar, Eliminar y Aprobar si aplica) y un interruptor «Leer».
 // Mismo formato de siempre en el servidor: POST/PUT/DELETE /api/roles con permisos_json {modulo: {l, c, e, d, a}}.
 
-type Pestana = 'permisos' | 'miembros' | 'apariencia';
+type Pestana = 'permisos' | 'miembros' | 'ajustes';
 
 const aBorrador = (r: RolFila): Borrador => ({
   nombre: r.nombre,
@@ -36,6 +36,17 @@ const aBorrador = (r: RolFila): Borrador => ({
   esAdmin: !!r.es_admin,
   marcas: leerPermisos(r.permisos_json),
 });
+
+const idGrupo = (g: string) => `rm-grupo-${g.normalize('NFD').replace(/[^\w]/g, '')}`;
+
+function Interruptor({ on, disabled, onChange, label }: { on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} title={label} disabled={disabled}
+      className="rm-sw" onClick={() => { haptic('selection'); onChange(!on); }}>
+      <motion.span className="rm-sw__pulgar" layout transition={springSnappy} />
+    </button>
+  );
+}
 
 export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false, onPantallaCompleta }: {
   roles: RolFila[];
@@ -58,6 +69,7 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
   const [qRoles, setQRoles] = useState('');
   const [qPermisos, setQPermisos] = useState('');
   const [qMiembros, setQMiembros] = useState('');
+  const [grupoActivo, setGrupoActivo] = useState<string | null>(null);
   const [pendiente, setPendiente] = useState<{ id: number | null } | null>(null);
   const [creando, setCreando] = useState(false);
   const [plantillas, setPlantillas] = useState(false);
@@ -68,10 +80,13 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
   const [borrando, setBorrando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const modsRef = useRef<HTMLDivElement>(null);
+  // Tras un clic en el índice, el grupo elegido queda marcado aunque no llegue arriba (el último grupo es corto)
+  const clicGrupo = useRef(0);
 
   const selected = roles.find(r => r.id === selectedId) ?? null;
 
-  // Teléfono: el rol abierto ocupa la pantalla (como en Discord) y empieza arriba
+  // Teléfono: el rol abierto ocupa la pantalla y empieza arriba
   const pantallaCompleta = isNarrow && selectedId != null;
   useEffect(() => {
     onPantallaCompleta?.(pantallaCompleta);
@@ -90,6 +105,7 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
     setDraft(r ? aBorrador(r) : null);
     setError(null);
     setQPermisos(''); setQMiembros('');
+    modsRef.current?.scrollTo({ top: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
@@ -99,6 +115,7 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
     draft.esAdmin !== !!selected.es_admin || armarPermisos(draft) !== cuerpoGuardado
   ));
   const readOnly = !canEdit || (!!selected?.es_admin && !puedeAdmin);
+  const bloqueado = readOnly || !!draft?.esAdmin;
 
   const rolesVisibles = useMemo(() => {
     const q = qRoles.trim().toUpperCase();
@@ -124,6 +141,32 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
       .sort((a, b) => nombreDeUsuario(a).localeCompare(nombreDeUsuario(b), 'es'));
   }, [usuarios, selected, qMiembros]);
 
+  // Grupo visible en la lista de módulos: se marca en el índice mientras se desplaza
+  useEffect(() => {
+    if (pestana !== 'permisos' || !grupos.length) return;
+    const raiz = isNarrow ? null : modsRef.current;
+    const obs = new IntersectionObserver(entradas => {
+      const visible = entradas.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (visible && Date.now() - clicGrupo.current > 900) setGrupoActivo((visible.target as HTMLElement).dataset.grupo ?? null);
+    }, { root: raiz, rootMargin: '0px 0px -75% 0px' });
+    grupos.forEach(([g]) => { const el = document.getElementById(idGrupo(g)); if (el) obs.observe(el); });
+    // Al llegar al final, el último grupo no sube hasta arriba: se marca igual
+    const alFinal = () => {
+      const fin = raiz ? raiz.scrollTop + raiz.clientHeight >= raiz.scrollHeight - 4 : window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+      if (fin && Date.now() - clicGrupo.current > 900) setGrupoActivo(grupos[grupos.length - 1][0]);
+    };
+    const objetivo: HTMLElement | Window = raiz ?? window;
+    objetivo.addEventListener('scroll', alFinal, { passive: true });
+    return () => { obs.disconnect(); objetivo.removeEventListener('scroll', alFinal); };
+  }, [grupos, isNarrow, pestana, selectedId]);
+
+  function irAGrupo(g: string) {
+    haptic('selection');
+    clicGrupo.current = Date.now();
+    setGrupoActivo(g);
+    document.getElementById(idGrupo(g))?.scrollIntoView({ behavior: sinMovimiento ? 'auto' : 'smooth', block: 'start' });
+  }
+
   function elegir(id: number | null) {
     if (dirty && id !== selectedId) { setPendiente({ id }); return; }
     haptic('selection');
@@ -131,9 +174,10 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
     if (id != null) setPestana('permisos');
   }
 
-  const marcado = (key: string, a: Accion) => !!draft?.marcas[key]?.[a];
+  const marcado = (key: string, a: Accion) => !!draft?.esAdmin || !!draft?.marcas[key]?.[a];
+  const conteo = (mods: ModuloPermiso[]) => mods.filter(m => marcado(m.key, 'l')).length;
 
-  function fijarVer(key: string, valor: boolean) {
+  function fijarLeer(key: string, valor: boolean) {
     setDraft(d => d && ({ ...d, marcas: { ...d.marcas, [key]: valor ? { ...d.marcas[key], l: true } : {} } }));
   }
   function alternar(key: string, a: Accion) {
@@ -153,7 +197,7 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
 
   async function guardar() {
     if (!selected || !draft) return;
-    if (draft.nombre.trim().length < 2) { setError('El nombre del rol es obligatorio.'); setPestana('apariencia'); return; }
+    if (draft.nombre.trim().length < 2) { setError('El nombre del rol es obligatorio.'); setPestana('ajustes'); return; }
     setGuardando(true); setError(null);
     try {
       await api(`/roles/${selected.id}`, {
@@ -203,34 +247,34 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
 
   return (
     <>
-      <div className="drol">
+      <div className="rm">
         {mostrarLista && (
-          <aside className="drol-lista" aria-label="Roles">
-            <div className="drol-lista__buscar">
-              <Buscador value={qRoles} onChange={setQRoles} placeholder="Buscar" />
+          <aside className="rm-roles" aria-label="Roles">
+            <div className="rm-barra">
+              <label className="rm-buscar">
+                <Search size={15} aria-hidden />
+                <input type="search" value={qRoles} placeholder="Buscar rol" aria-label="Buscar rol" onChange={e => setQRoles(e.target.value)} />
+              </label>
               {canEdit && (
-                <button type="button" className="drol-icono-boton drol-icono-boton--borde" aria-label="Crear rol" onClick={() => setCreando(true)}>
-                  <Plus size={22} />
+                <button type="button" className="rm-icono" aria-label="Crear rol" title="Crear rol" onClick={() => setCreando(true)}>
+                  <Plus size={18} />
                 </button>
               )}
             </div>
-            <p className="drol-lista__intro">Usa roles para agrupar a tu equipo y asignarle permisos.</p>
-            <div className="drol-seccion drol-seccion--fila">
-              <span>Roles: {roles.length}</span>
-            </div>
+            <div className="rm-titulo">Roles · {roles.length}</div>
             {rolesVisibles.length === 0 ? (
-              <p className="drol-vacio">Ningún rol coincide con «{qRoles}».</p>
+              <p className="rm-vacio">Ningún rol coincide con «{qRoles}».</p>
             ) : (
-              <ul className="drol-tarjeta">
+              <ul className="rm-lista">
                 {rolesVisibles.map(r => (
                   <li key={r.id}>
-                    <button type="button" className="drol-item" aria-current={r.id === selectedId} onClick={() => elegir(r.id)}>
-                      <IconoRol color={r.color} />
-                      <span className="drol-item__texto">
-                        <b>{r.nombre}</b>
-                        <small>{plural(r.miembros ?? 0, 'miembro', 'miembros')}{r.es_admin ? ' · Administrador' : ''}</small>
-                      </span>
-                      <ChevronRight size={22} className="drol-item__chev" aria-hidden />
+                    <button type="button" className="rm-rol" aria-current={r.id === selectedId} onClick={() => elegir(r.id)}
+                      style={{ '--rol': r.color || 'var(--label-3)' } as CSSProperties}>
+                      {r.id === selectedId && !isNarrow && <motion.span layoutId="rm-rol-sel" className="rm-rol__sel" transition={springSnappy} />}
+                      <span className="rm-punto" aria-hidden />
+                      <span className="rm-rol__nombre">{r.nombre}</span>
+                      {!!r.es_admin && <span className="rm-tag">Admin</span>}
+                      <span className="rm-rol__n" title={plural(r.miembros ?? 0, 'miembro', 'miembros')}>{r.miembros ?? 0}</span>
                     </button>
                   </li>
                 ))}
@@ -240,121 +284,177 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
         )}
 
         {mostrarDetalle && (
-          <section className="drol-det" aria-live="polite">
+          <section className="rm-det" aria-live="polite">
             {!selected || !draft ? (
-              <div className="drol-det__vacio">
-                <IconoRol size={56} />
-                <p>Elige un rol para ver sus permisos y sus miembros.</p>
-              </div>
+              <p className="rm-vacio">Elige un rol para ver sus permisos y sus miembros.</p>
             ) : (
-              <motion.div key={selected.id} className="drol-det__contenido"
-                initial={{ opacity: 0, x: isNarrow && !sinMovimiento ? 24 : 0 }} animate={{ opacity: 1, x: 0 }} transition={resorte}>
-                <header className="drol-det__cab">
-                  {isNarrow ? (
-                    <button type="button" className="drol-icono-boton" aria-label="Volver a los roles" onClick={() => elegir(null)}>
-                      <ArrowLeft size={26} />
+              <motion.div key={selected.id} className="rm-det__contenido"
+                initial={{ opacity: 0, x: isNarrow && !sinMovimiento ? 24 : 0, y: !isNarrow && !sinMovimiento ? 4 : 0 }}
+                animate={{ opacity: 1, x: 0, y: 0 }} transition={resorte}>
+                <header className="rm-cab">
+                  {isNarrow && (
+                    <button type="button" className="rm-icono rm-icono--plano" aria-label="Volver a los roles" onClick={() => elegir(null)}>
+                      <ChevronLeft size={22} />
                     </button>
-                  ) : <IconoRol color={draft.color} size={44} />}
-                  <div className="drol-det__titulo">
-                    <b style={{ '--rol': draft.color } as CSSProperties}>{draft.nombre.trim() || 'Sin nombre'}</b>
-                    <small>Rol{readOnly && canEdit ? ' · solo un administrador puede editarlo' : ''}</small>
+                  )}
+                  <span className="rm-punto rm-punto--grande" style={{ '--rol': draft.color } as CSSProperties} aria-hidden />
+                  <div className="rm-cab__titulo">
+                    <b>{draft.nombre.trim() || 'Sin nombre'}</b>
+                    <small>
+                      {draft.esAdmin ? 'Acceso a todo el sistema' : `${modulosConAcceso(draft.marcas)} de ${MODULOS_PERMISO.length} módulos`}
+                      {readOnly && canEdit ? ' · solo un administrador puede editarlo' : ''}
+                    </small>
                   </div>
-                  {isNarrow && <span className="drol-icono-boton" aria-hidden />}
+                  <SegmentedControl<Pestana> label="Sección del rol" value={pestana} onChange={setPestana}
+                    options={[
+                      { value: 'permisos', label: 'Permisos' },
+                      { value: 'miembros', label: `Miembros · ${totalMiembros}` },
+                      { value: 'ajustes', label: 'Ajustes' },
+                    ]} />
                 </header>
-
-                <SegmentedControl<Pestana> label="Sección del rol" block value={pestana} onChange={setPestana}
-                  options={[
-                    { value: 'permisos', label: 'Permisos' },
-                    { value: 'miembros', label: `Miembros · ${totalMiembros}` },
-                    { value: 'apariencia', label: 'Apariencia' },
-                  ]} />
 
                 {error && <Notice tone="error">{error}</Notice>}
 
                 {pestana === 'permisos' && (
-                  <div className="drol-permisos">
-                    <Buscador value={qPermisos} onChange={setQPermisos} placeholder="Buscar" />
-                    {!readOnly && (
-                      <p className="drol-ayuda drol-ayuda--grande">
-                        ¿Necesitas ayuda? <button type="button" className="drol-enlace" onClick={() => setPlantillas(true)}>Empieza con una de nuestras plantillas</button>
-                      </p>
-                    )}
-
+                  <>
+                    <div className="rm-barra">
+                      <label className="rm-buscar">
+                        <Search size={15} aria-hidden />
+                        <input type="search" value={qPermisos} placeholder="Buscar permiso" aria-label="Buscar permiso" onChange={e => setQPermisos(e.target.value)} />
+                      </label>
+                      {!readOnly && (
+                        <button type="button" className="rm-enlace" onClick={() => setPlantillas(true)}>
+                          <Sparkles size={14} aria-hidden /> Plantillas
+                        </button>
+                      )}
+                    </div>
                     {draft.esAdmin && (
-                      <p className="drol-aviso">Este rol es administrador: tiene todos los permisos. Desactiva «Administrador» al final para elegirlos uno por uno.</p>
+                      <p className="rm-aviso">Rol administrador: tiene todos los permisos. Desactívalo en Ajustes para elegirlos uno por uno.</p>
                     )}
 
-                    {grupos.length === 0 && <p className="drol-vacio">Ningún permiso coincide con «{qPermisos}».</p>}
+                    <div className="rm-cuerpo">
+                      <nav className="rm-grupos" aria-label="Grupos de permisos">
+                        {grupos.map(([g, mods]) => (
+                          <button key={g} type="button" className="rm-grupo-link" aria-current={grupoActivo === g} onClick={() => irAGrupo(g)}>
+                            <span>{etiquetaGrupo(g)}</span>
+                            <small>{conteo(mods)}/{mods.length}</small>
+                          </button>
+                        ))}
+                      </nav>
 
-                    {grupos.map(([grupo, mods]) => {
-                      const completo = draft.esAdmin || grupoCompleto(mods);
-                      return (
-                        <section key={grupo} className={`drol-grupo${draft.esAdmin ? ' drol-grupo--admin' : ''}`}>
-                          <div className="drol-seccion drol-seccion--fila">
-                            <h3>Permisos de {etiquetaGrupo(grupo).toLowerCase()}</h3>
-                            {!readOnly && !draft.esAdmin && (
-                              <button type="button" className="drol-enlace" onClick={() => fijarGrupo(mods, !completo)}>
-                                {completo ? 'Quitar todos' : 'Activar todos'}
-                              </button>
-                            )}
-                          </div>
-                          <div className="drol-tarjeta">
-                            {mods.map(mod => {
-                              const ver = draft.esAdmin || marcado(mod.key, 'l');
-                              const extra = accionesDe(mod).filter(a => a !== 'l');
-                              return (
-                                <div key={mod.key} className="drol-perm">
-                                  <div className="drol-perm__texto">
-                                    <b>{mod.nombre}</b>
-                                    <small>{mod.desc}</small>
-                                    {ver && extra.length > 0 && (
-                                      <div className="drol-perm__acciones" role="group" aria-label={`Qué más puede hacer en ${mod.nombre}`}>
-                                        {extra.map(a => {
-                                          const on = draft.esAdmin || marcado(mod.key, a);
-                                          return (
-                                            <button key={a} type="button" className="drol-accion" aria-pressed={on}
-                                              disabled={readOnly || draft.esAdmin} onClick={() => alternar(mod.key, a)}>
-                                              {ETIQUETA_ACCION[a]}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                    )}
-                                  </div>
-                                  <Switch checked={ver} disabled={readOnly || draft.esAdmin} onChange={v => fijarVer(mod.key, v)}
-                                    label={`Ver ${mod.nombre}`} />
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </section>
-                      );
-                    })}
+                      <div className="rm-mods" ref={modsRef}>
+                        {grupos.length === 0 && <p className="rm-vacio">Ningún permiso coincide con «{qPermisos}».</p>}
+                        {grupos.map(([g, mods]) => {
+                          const n = conteo(mods);
+                          const completo = grupoCompleto(mods);
+                          return (
+                            <section key={g} id={idGrupo(g)} data-grupo={g} className="rm-grupo">
+                              <div className="rm-grupo__cab">
+                                <b>{etiquetaGrupo(g)}</b>
+                                <span className="rm-barra-avance" aria-hidden>
+                                  <motion.span animate={{ width: `${(n / mods.length) * 100}%` }} transition={resorte} />
+                                </span>
+                                <small>{n}/{mods.length}</small>
+                                {!bloqueado && (
+                                  <button type="button" className="rm-enlace" onClick={() => fijarGrupo(mods, !completo)}>
+                                    {completo ? 'Quitar todo' : 'Dar todo'}
+                                  </button>
+                                )}
+                              </div>
+                              <ul className="rm-lista rm-lista--mods">
+                                {mods.map(mod => {
+                                  const leer = marcado(mod.key, 'l');
+                                  const extra = accionesDe(mod).filter(a => a !== 'l');
+                                  return (
+                                    <li key={mod.key} className={`rm-mod${leer ? '' : ' rm-mod--off'}`}>
+                                      <span className="rm-mod__texto" title={mod.desc}>
+                                        <b>{mod.nombre}</b>
+                                        <small>{mod.desc}</small>
+                                      </span>
+                                      <span className="rm-mod__acciones" role="group" aria-label={`Acciones en ${mod.nombre}`}>
+                                        {extra.length === 0 ? (
+                                          <span className="rm-solo">{leer ? 'Solo ver' : 'Sin acceso'}</span>
+                                        ) : extra.map(a => (
+                                          <button key={a} type="button" className="rm-accion" aria-pressed={marcado(mod.key, a)}
+                                            disabled={bloqueado} onClick={() => alternar(mod.key, a)}>
+                                            {ETIQUETA_ACCION[a]}
+                                          </button>
+                                        ))}
+                                      </span>
+                                      <Interruptor on={leer} disabled={bloqueado} onChange={v => fijarLeer(mod.key, v)} label={`Leer ${mod.nombre}`} />
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </section>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                )}
 
-                    {!qPermisos && (
-                      <section className="drol-grupo">
-                        <div className="drol-seccion"><h3>Permisos avanzados</h3></div>
-                        <div className="drol-tarjeta">
-                          <div className="drol-perm">
-                            <div className="drol-perm__texto">
-                              <b>Administrador</b>
-                              <small>
-                                Las personas con este permiso tienen todos los permisos y pueden ignorar cualquier restricción,
-                                incluso ver la información sensible y cambiar usuarios y roles. <strong>Es peligroso otorgar este permiso.</strong>
-                              </small>
-                            </div>
-                            <Switch checked={draft.esAdmin} disabled={readOnly || !puedeAdmin}
-                              onChange={v => setDraft(d => d && { ...d, esAdmin: v })} label="Administrador" />
-                          </div>
-                        </div>
-                        {!puedeAdmin && canEdit && <p className="drol-ayuda">Solo un administrador puede dar este permiso.</p>}
-                      </section>
+                {pestana === 'miembros' && (
+                  <div className="rm-panel">
+                    <div className="rm-barra">
+                      <label className="rm-buscar">
+                        <Search size={15} aria-hidden />
+                        <input type="search" value={qMiembros} placeholder="Buscar miembro" aria-label="Buscar miembro" onChange={e => setQMiembros(e.target.value)} />
+                      </label>
+                      {canEdit && !readOnly && (
+                        <Button size="sm" variant="primary" icon={<UserRoundPlus size={15} />} onClick={() => { setElegidos(new Set()); setAnadiendo(true); }}>
+                          Añadir
+                        </Button>
+                      )}
+                    </div>
+                    {miembros.length === 0 ? (
+                      <p className="rm-vacio">{qMiembros ? 'Nadie coincide con la búsqueda.' : 'Este rol todavía no tiene miembros.'}</p>
+                    ) : (
+                      <ul className="rm-lista rm-lista--miembros">
+                        {miembros.map(u => {
+                          const nombre = nombreDeUsuario(u);
+                          const activo = String(u.estado ?? 'Activo').toLowerCase() === 'activo';
+                          return (
+                            <li key={idDeUsuario(u)} className={`rm-miembro${activo ? '' : ' rm-miembro--off'}`}>
+                              <Avatar nombre={nombre} size={30} />
+                              <span className="rm-mod__texto">
+                                <b>{nombre.toLowerCase()}</b>
+                                <small>{[u.cargo, u.correo].filter(Boolean).join(' · ') || '—'}{activo ? '' : ' · sin acceso'}</small>
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
                     )}
+                    <p className="rm-ayuda">Para quitar a alguien de este rol, añádelo a otro rol o cámbialo desde su ficha en Usuarios.</p>
+                  </div>
+                )}
 
-                    {!qPermisos && canEdit && !readOnly && (
-                      <button type="button" className="drol-tarjeta drol-peligro" disabled={(selected.miembros ?? 0) > 0}
-                        onClick={() => setConfirmBorrar(true)}>
-                        <Trash2 size={20} />
+                {pestana === 'ajustes' && (
+                  <div className="rm-panel rm-ajustes">
+                    <label className="rm-campo">
+                      <span>Nombre del rol</span>
+                      <input value={draft.nombre} maxLength={60} disabled={readOnly}
+                        onChange={e => setDraft(d => d && { ...d, nombre: e.target.value })} />
+                    </label>
+                    <div className="rm-campo">
+                      <span>Color <PildoraRol nombre={draft.nombre.trim() || 'Sin nombre'} color={draft.color} /></span>
+                      <SelectorColor value={draft.color} disabled={readOnly} onChange={c => setDraft(d => d && { ...d, color: c })} />
+                    </div>
+                    <div className="rm-lista">
+                      <div className="rm-mod">
+                        <span className="rm-mod__texto">
+                          <b>Administrador</b>
+                          <small>Tiene todos los permisos, incluso ver información sensible y cambiar usuarios y roles. Dalo solo a personas de confianza.</small>
+                        </span>
+                        <Interruptor on={draft.esAdmin} disabled={readOnly || !puedeAdmin} label="Administrador"
+                          onChange={v => setDraft(d => d && { ...d, esAdmin: v })} />
+                      </div>
+                    </div>
+                    {!puedeAdmin && canEdit && <p className="rm-ayuda">Solo un administrador puede dar este permiso.</p>}
+                    {canEdit && !readOnly && (
+                      <button type="button" className="rm-peligro" disabled={(selected.miembros ?? 0) > 0} onClick={() => setConfirmBorrar(true)}>
+                        <Trash2 size={16} />
                         <span>
                           <b>Eliminar rol</b>
                           <small>{(selected.miembros ?? 0) > 0
@@ -363,62 +463,6 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
                         </span>
                       </button>
                     )}
-                    <p className="drol-ayuda">{draft.esAdmin ? 'Acceso a todo el sistema.' : `${modulosConAcceso(draft.marcas)} de ${MODULOS_PERMISO.length} módulos con acceso.`}</p>
-                  </div>
-                )}
-
-                {pestana === 'miembros' && (
-                  <div className="drol-permisos">
-                    {canEdit && !readOnly && (
-                      <button type="button" className="drol-tarjeta drol-anadir" onClick={() => { setElegidos(new Set()); setAnadiendo(true); }}>
-                        <span className="drol-anadir__icono"><UserRoundPlus size={20} /></span>
-                        <b>Añadir miembros</b>
-                        <ChevronRight size={22} className="drol-item__chev" aria-hidden />
-                      </button>
-                    )}
-                    <Buscador value={qMiembros} onChange={setQMiembros} placeholder="Buscar miembros" />
-                    <div className="drol-seccion"><span>Miembros · {miembros.length}</span></div>
-                    {miembros.length === 0 ? (
-                      <p className="drol-vacio">{qMiembros ? 'Nadie coincide con la búsqueda.' : 'Este rol todavía no tiene miembros.'}</p>
-                    ) : (
-                      <ul className="drol-tarjeta">
-                        {miembros.map(u => {
-                          const nombre = nombreDeUsuario(u);
-                          const activo = String(u.estado ?? 'Activo').toLowerCase() === 'activo';
-                          return (
-                            <li key={idDeUsuario(u)} className={`drol-miembro drol-miembro--fijo${activo ? '' : ' drol-miembro--inactivo'}`}>
-                              <Avatar nombre={nombre} />
-                              <span className="drol-miembro__texto">
-                                <b style={{ '--rol': draft.color } as CSSProperties}>{nombre.toLowerCase()}</b>
-                                <small>{[u.cargo, u.correo].filter(Boolean).join(' · ') || '—'}{activo ? '' : ' · sin acceso'}</small>
-                              </span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                    <p className="drol-ayuda">Para quitar a alguien de este rol, añádelo a otro rol o cámbialo desde su ficha en Usuarios.</p>
-                  </div>
-                )}
-
-                {pestana === 'apariencia' && (
-                  <div className="drol-permisos">
-                    <div className="drol-seccion"><h3>Nombre del rol <span className="drol-req">*</span></h3></div>
-                    <input className="drol-campo drol-campo--grande" value={draft.nombre} maxLength={60} disabled={readOnly}
-                      aria-label="Nombre del rol" onChange={e => setDraft(d => d && { ...d, nombre: e.target.value })} />
-                    <div className="drol-seccion"><h3>Color del rol</h3></div>
-                    <div className="drol-tarjeta drol-tarjeta--relleno">
-                      <SelectorColor value={draft.color} disabled={readOnly} onChange={c => setDraft(d => d && { ...d, color: c })} />
-                    </div>
-                    <p className="drol-ayuda">Así se verá en la lista de usuarios:</p>
-                    <div className="drol-tarjeta drol-vista-previa">
-                      <Avatar nombre={draft.nombre || 'Rol'} />
-                      <span className="drol-miembro__texto">
-                        <b style={{ '--rol': draft.color } as CSSProperties}>persona de ejemplo</b>
-                        <small>Cargo · correo@empresa.com</small>
-                      </span>
-                      <PildoraRol nombre={draft.nombre.trim() || 'Sin nombre'} color={draft.color} />
-                    </div>
                   </div>
                 )}
               </motion.div>
@@ -433,7 +477,7 @@ export function RolesPanel({ roles, usuarios, canEdit = true, puedeAdmin = false
           <motion.div className="save-bar drol-guardar" role="status"
             initial={{ opacity: 0, y: sinMovimiento ? 0 : 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: sinMovimiento ? 0 : 24, scale: 0.98 }} transition={resorte}>
-            <span className="save-bar__texto">{isNarrow ? '¡Sin guardar!' : '¡Cuidado! Tienes cambios sin guardar'}</span>
+            <span className="save-bar__texto">{isNarrow ? 'Sin guardar' : 'Tienes cambios sin guardar'}</span>
             <div className="save-bar__acciones">
               <Button size="sm" variant="plain" onClick={() => setDraft(aBorrador(selected))}>Restablecer</Button>
               <Button size="sm" variant="primary" onClick={guardar} loading={guardando} disabled={(draft?.nombre ?? '').trim().length < 2}>
