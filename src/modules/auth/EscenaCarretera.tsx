@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import './escena.css';
+import cuerpoUrl from './camion/camion-cuerpo.webp';
+import ruedaUrl from './camion/camion-rueda.webp';
 
 // Fondo del inicio de sesión: una carretera de la costa peruana con los Andes detrás.
 // El cielo, el sol o la luna y la luz cambian con la hora real de Lima.
@@ -282,30 +284,13 @@ export function EscenaCarretera({ camion = null, encendido = false, arrancando =
   );
 }
 
-const RAD = Math.PI / 180;
-
-function Rueda({ cx }: { cx: number }) {
-  return (
-    <g>
-      <circle cx={cx} cy="122" r="16.5" fill="url(#cam-llanta)" />
-      {/* Banda de rodadura */}
-      <circle cx={cx} cy="122" r="15.6" fill="none" stroke="#262626" strokeWidth="1.6" strokeDasharray="2.2 1.7" />
-      <circle cx={cx} cy="122" r="11.2" fill="#181818" />
-      <g className="camion__rin" style={{ transformOrigin: `${cx}px 122px` }}>
-        <circle cx={cx} cy="122" r="9.8" fill="url(#cam-rin)" />
-        <circle cx={cx} cy="122" r="6.8" fill="none" stroke="#6f6f6f" strokeWidth="0.8" />
-        {[0, 45, 90, 135, 180, 225, 270, 315].map(a => (
-          <circle key={a} cx={cx + Math.cos(a * RAD) * 5.2} cy={122 + Math.sin(a * RAD) * 5.2} r="0.95" fill="#454545" />
-        ))}
-        <circle cx={cx} cy="122" r="3.1" fill="url(#cam-maza)" />
-      </g>
-      {/* El brillo del rin queda fijo: la luz no gira con la rueda */}
-      <path d={`M${cx - 7.5} 118 A9 9 0 0 1 ${cx + 1} 113`} stroke="#fff" strokeOpacity="0.55" strokeWidth="1.1" fill="none" strokeLinecap="round" />
-    </g>
-  );
-}
-
-const RUEDAS = [58, 94, 314, 350, 411];
+// Camión del modelo 3D de Placas (tracto Freightliner Cascadia con su semirremolque furgón), visto de perfil.
+// Las imágenes salen del mismo modelo 3D: el cuerpo trae huecos donde van las ruedas, y las ruedas
+// van debajo para que giren y queden detrás de guardafangos y loderas. La marca va encima, con los colores de cada empresa.
+// Cuadro de 1800 × 403 (19,8 m × 4,4 m).
+const RUEDAS = [146.3, 265.4, 384.4, 1062.5, 1182.4, 1646];
+const RUEDA_Y = 342;
+const RUEDA_R = 47.3;
 
 function Camion({ estado, luces, arrancando, fijo, marca }: { estado: 'parado' | 'sale' | 'llega'; luces: boolean; arrancando?: boolean; fijo: boolean; marca: 'marsisa' | 'azkell' }) {
   const sale = estado === 'sale';
@@ -322,142 +307,46 @@ function Camion({ estado, luces, arrancando, fijo, marca }: { estado: 'parado' |
       onAnimationComplete={() => { if (llega) setEstacionado(true); }}
     >
       <span className="camion__charco" />
-      <svg viewBox="0 0 470 140" className="camion__svg">
+      <svg viewBox="0 0 1800 403" className="camion__svg">
         <defs>
-          <linearGradient id="cam-caja" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#fdfcfa" /><stop offset="0.55" stopColor="#efece6" /><stop offset="1" stopColor="#d6d1c8" />
-          </linearGradient>
-          <linearGradient id="cam-cabina" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#ffffff" /><stop offset="0.5" stopColor="#f1eee9" /><stop offset="1" stopColor="#d2ccc2" />
-          </linearGradient>
-          {/* Luz lateral: el sol viene de adelante, la parte trasera queda un poco más oscura */}
-          <linearGradient id="cam-luz" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#000" stopOpacity="0.09" /><stop offset="0.6" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#fff" stopOpacity="0.12" />
-          </linearGradient>
-          <linearGradient id="cam-vidrio" x1="0" y1="0" x2="0.4" y2="1">
-            <stop offset="0" stopColor="#8fb1c9" /><stop offset="0.35" stopColor="#3b5263" /><stop offset="1" stopColor="#111a21" />
-          </linearGradient>
-          <linearGradient id="cam-cromo" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#f7f8f9" /><stop offset="0.35" stopColor="#b9c0c6" /><stop offset="0.55" stopColor="#7d858c" /><stop offset="1" stopColor="#d5dade" />
-          </linearGradient>
-          <linearGradient id="cam-oscuro" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#5a5f64" /><stop offset="1" stopColor="#24272a" />
-          </linearGradient>
-          <linearGradient id="cam-riel" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#f2f4f5" /><stop offset="0.5" stopColor="#c3c8cc" /><stop offset="1" stopColor="#9aa0a5" />
-          </linearGradient>
-          <linearGradient id="cam-oclusion" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#000" stopOpacity="0.16" /><stop offset="1" stopColor="#000" stopOpacity="0" />
-          </linearGradient>
-          <linearGradient id="cam-naranja" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" style={{ stopColor: 'var(--marca-banda-1)' }} /><stop offset="1" style={{ stopColor: 'var(--marca-banda-2)' }} />
-          </linearGradient>
-          <linearGradient id="cam-barro" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#8a6a4a" stopOpacity="0" /><stop offset="1" stopColor="#6e5034" stopOpacity="0.38" />
-          </linearGradient>
-          <radialGradient id="cam-llanta" cx="0.5" cy="0.5" r="0.5">
-            <stop offset="0.6" stopColor="#2b2b2b" /><stop offset="1" stopColor="#0c0c0c" />
-          </radialGradient>
-          <radialGradient id="cam-rin" cx="0.42" cy="0.38" r="0.65">
-            <stop offset="0" stopColor="#fafafa" /><stop offset="0.55" stopColor="#b4b4b4" /><stop offset="1" stopColor="#626262" />
-          </radialGradient>
-          <radialGradient id="cam-maza" cx="0.4" cy="0.35" r="0.7">
-            <stop offset="0" stopColor="#f0f0f0" /><stop offset="1" stopColor="#6d6d6d" />
-          </radialGradient>
           <radialGradient id="cam-sombra" cx="0.5" cy="0.5" r="0.5">
             <stop offset="0" stopColor="#000" stopOpacity="0.5" /><stop offset="1" stopColor="#000" stopOpacity="0" />
           </radialGradient>
-          {/* Cinta reflectiva roja y blanca, como la llevan los semirremolques */}
-          <pattern id="cam-cinta" width="16" height="3" patternUnits="userSpaceOnUse">
-            <rect width="8" height="3" fill="#d8262a" /><rect x="8" width="8" height="3" fill="#f4f4f4" />
-          </pattern>
+          {/* Volumen del furgón: más claro arriba y hacia el frente (de donde viene la luz) */}
+          <linearGradient id="cam-panel" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity="0.35" /><stop offset="0.45" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#5a4632" stopOpacity="0.16" />
+          </linearGradient>
+          <linearGradient id="cam-luz" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#000" stopOpacity="0.08" /><stop offset="0.6" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#fff" stopOpacity="0.1" />
+          </linearGradient>
         </defs>
 
         {/* Sombra en la pista y contacto de cada llanta */}
-        <ellipse cx="232" cy="136" rx="240" ry="7" fill="url(#cam-sombra)" />
-        {RUEDAS.map(x => <ellipse key={x} cx={x} cy="138.4" rx="17" ry="2.1" fill="#000" opacity="0.55" />)}
-
-        <g className="camion__cuerpo">
-          {/* ── Semirremolque ── */}
-          <rect x="12" y="100" width="296" height="7" fill="#232323" />
-          <rect x="10" y="16" width="296" height="84" rx="2.5" fill="url(#cam-caja)" />
-          {Array.from({ length: 21 }, (_, i) => {
-            const x = 22 + i * 13.6;
-            return (
-              <g key={i}>
-                <rect x={x} y="22" width="1.3" height="70" fill="#fff" opacity="0.6" />
-                <rect x={x + 1.3} y="22" width="1" height="70" fill="#000" opacity="0.07" />
-              </g>
-            );
-          })}
-          <rect x="10" y="60" width="296" height="40" fill="url(#cam-barro)" />
-          <rect x="10" y="16" width="296" height="84" fill="url(#cam-luz)" />
-          <rect x="10" y="16" width="296" height="5.5" rx="1.5" fill="url(#cam-riel)" />
-          <rect x="10" y="21.5" width="296" height="4" fill="url(#cam-oclusion)" />
-          <rect x="10" y="91" width="296" height="9" fill="url(#cam-riel)" />
-          <rect x="12" y="95" width="292" height="2.8" fill="url(#cam-cinta)" />
-          {/* Marco y bisagras de la puerta trasera */}
-          <rect x="10" y="16" width="5.5" height="84" fill="#d2cdc4" />
-          {[30, 56, 82].map(y => <rect key={y} x="11" y={y} width="3.6" height="5" rx="0.8" fill="#8d8d8d" />)}
-          {/* Marca */}
-          <path d="M196 90 L230 26 L244 26 L210 90 Z" style={{ fill: 'var(--marca-1)' }} />
-          <path d="M216 90 L250 26 L266 26 L232 90 Z" style={{ fill: 'var(--marca-2)' }} />
-          <path d="M238 90 L272 26 L290 26 L256 90 Z" style={{ fill: 'var(--marca-3)' }} />
-          <text x="35" y="61" fontSize="26" fontWeight="800" letterSpacing="3" fill="#000" opacity="0.08" fontFamily="Helvetica Neue, Arial, sans-serif">AZKELL</text>
-          <text x="34" y="60" fontSize="26" fontWeight="800" letterSpacing="3" fill="#262626" fontFamily="Helvetica Neue, Arial, sans-serif" style={{ fill: 'var(--marca-texto)' }}>AZKELL</text>
-          <text x="36" y="77" fontSize="10" fontWeight="700" letterSpacing="5" fill="#6b6b6b" fontFamily="Helvetica Neue, Arial, sans-serif">FLEET · PERÚ</text>
-          {/* Pasos de rueda, defensa lateral, patas de apoyo, parachoques y lodera */}
-          <path d="M37 124 A21 21 0 0 1 58 103 L94 103 A21 21 0 0 1 115 124 Z" fill="#0b0b0b" opacity="0.7" />
-          <rect x="128" y="103" width="104" height="5" rx="1" fill="url(#cam-oscuro)" />
-          {[132, 180, 228].map(x => <rect key={x} x={x} y="100" width="2" height="5" fill="#2b2b2b" />)}
-          <rect x="254" y="104" width="4.5" height="22" fill="#3a3a3a" /><rect x="250" y="125" width="13" height="3" rx="1" fill="#242424" />
-          <rect x="12" y="106" width="24" height="5" rx="1" fill="url(#cam-oscuro)" />
-          <rect x="15" y="107" width="5" height="3" fill="#b3121a" /><rect x="28" y="107" width="5" height="3" fill="#b3121a" />
-          <rect x="114" y="106" width="3" height="25" rx="1" fill="#121212" />
-
-          {/* ── Tracto ── */}
-          <rect x="298" y="100" width="154" height="9" fill="#1f1f1f" />
-          <rect x="300" y="96" width="36" height="5" fill="#161616" />
-          <rect x="309" y="2" width="6" height="76" rx="2" fill="url(#cam-cromo)" />
-          <rect x="308" y="1" width="8" height="3" rx="1" fill="#6f777d" />
-          <path d="M322 16 Q325 5 342 3 L424 3 Q434 3 435 11 L436 16 Z" fill="url(#cam-cabina)" />
-          <path d="M320 30 Q320 15 336 15 L430 15 Q441 15 443 28 L449 90 L449 108 L320 108 Z" fill="url(#cam-cabina)" />
-          <path d="M320 30 Q320 15 336 15 L430 15 Q441 15 443 28 L449 90 L449 108 L320 108 Z" fill="url(#cam-luz)" />
-          <rect x="320" y="80" width="129" height="28" fill="url(#cam-barro)" />
-          <path d="M320 86 L448.6 86 L449 108 L320 108 Z" fill="url(#cam-naranja)" />
-          <rect x="320" y="86" width="129" height="1.2" fill="#fff" opacity="0.35" />
-          <rect x="338" y="30" width="22" height="14" rx="3" fill="url(#cam-vidrio)" />
-          <path d="M398 24 L430 24 Q435 24 436 29 L439 60 L398 60 Z" fill="url(#cam-vidrio)" />
-          <path d="M404 26 L418 26 L408 58 L402 58 Z" fill="#fff" opacity="0.14" />
-          <path d="M437 24 L442 24 L448 62 L441 62 Z" fill="#18222a" />
-          <path d="M394 20 L394 104 M320 64 L446 64" stroke="#000" strokeOpacity="0.1" />
-          <rect x="402" y="66" width="12" height="2.6" rx="1.3" fill="url(#cam-cromo)" />
-          <path d="M428 13 L446 13 L447 17 L430 18 Z" fill="#222" />
-          <path d="M442 36 L452 33" stroke="#222" strokeWidth="1.6" />
-          <rect x="450" y="25" width="6" height="27" rx="2" fill="#1d1d1d" />
-          <rect x="450.8" y="26" width="1" height="25" fill="#fff" opacity="0.25" />
-          <rect x="445" y="62" width="7" height="22" rx="1" fill="#141414" />
-          {[66, 70, 74, 78].map(y => <rect key={y} x="445.5" y={y} width="6" height="1" fill="#3a3a3a" />)}
-          <rect x="444" y="78" width="10" height="9" rx="2" fill="#2a2a2a" />
-          <rect x="438" y="90" width="18" height="16" rx="3" fill="url(#cam-oscuro)" />
-          <rect x="402" y="92" width="22" height="3" rx="1" fill="url(#cam-cromo)" />
-          <rect x="404" y="99" width="20" height="3" rx="1" fill="url(#cam-cromo)" />
-          <rect x="368" y="94" width="26" height="15" rx="6" fill="url(#cam-cromo)" />
-          <path d="M375 94 L375 109 M387 94 L387 109" stroke="#555" strokeWidth="1" />
-          <rect x="296" y="104" width="3" height="27" rx="1" fill="#121212" />
-          <path d="M293 124 A21 21 0 0 1 314 103 L350 103 A21 21 0 0 1 371 124 Z M390 124 A21 21 0 0 1 432 124 Z" fill="#0b0b0b" opacity="0.7" />
-        </g>
+        <ellipse cx="900" cy="393" rx="905" ry="13" fill="url(#cam-sombra)" />
+        {RUEDAS.map(x => <ellipse key={x} cx={x} cy="389" rx="46" ry="5" fill="#000" opacity="0.5" />)}
 
         <g className="camion__ruedas">
-          {RUEDAS.map(x => <Rueda key={x} cx={x} />)}
+          {RUEDAS.map(x => (
+            <image key={x} className="camion__rin" href={ruedaUrl} x={x - RUEDA_R} y={RUEDA_Y - RUEDA_R} width={RUEDA_R * 2} height={RUEDA_R * 2} style={{ transformOrigin: `${x}px ${RUEDA_Y}px` }} />
+          ))}
+        </g>
+
+        <g className="camion__cuerpo">
+          <image href={cuerpoUrl} x="0" y="0" width="1800" height="403" />
+          {/* Costado del furgón: volumen y marca */}
+          <rect x="18" y="19" width="1210" height="225" fill="url(#cam-panel)" />
+          <rect x="18" y="19" width="1210" height="225" fill="url(#cam-luz)" />
+          <path d="M120 236 L240 28 L285 28 L165 236 Z" style={{ fill: 'var(--marca-1)' }} />
+          <path d="M180 236 L300 28 L350 28 L230 236 Z" style={{ fill: 'var(--marca-2)' }} />
+          <path d="M245 236 L365 28 L420 28 L300 236 Z" style={{ fill: 'var(--marca-3)' }} />
+          <text x="470" y="166" textLength="710" lengthAdjust="spacingAndGlyphs" fontSize="104" fontWeight="800" fontFamily="Helvetica Neue, Arial, sans-serif" style={{ fill: 'var(--marca-texto)' }}>AZKELL FLEET</text>
         </g>
 
         <g className="camion__luces">
-          <rect x="446" y="80" width="7" height="6" rx="1.5" className="camion__faro" />
-          <rect x="444" y="81" width="2" height="5" rx="0.6" className="camion__galibo" />
-          {[60, 120, 180, 240, 300].map(x => <rect key={x} x={x} y="98.5" width="5" height="3" rx="1" className="camion__galibo" />)}
-          {[404, 414, 424].map(x => <rect key={x} x={x} y="2.5" width="4" height="2.5" rx="1" className="camion__galibo" />)}
-          <rect x="10" y="82" width="4" height="13" rx="1" className="camion__stop" />
+          <rect x="1744" y="262" width="34" height="28" rx="6" className="camion__faro" />
+          {[318, 592, 865, 1138].map(x => <rect key={x} x={x - 7} y="234" width="14" height="9" rx="3" className="camion__galibo" />)}
+          <rect x="1438" y="36" width="16" height="9" rx="3" className="camion__galibo" />
+          <rect x="30" y="330" width="22" height="16" rx="3" className="camion__stop" />
         </g>
       </svg>
       <span className="camion__haz" />

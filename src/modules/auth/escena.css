@@ -249,7 +249,7 @@
   position: absolute;
   left: 4vw;
   bottom: calc(var(--pista) * 0.42);
-  width: clamp(250px, 34vw, 520px);
+  width: clamp(280px, 34vw, 680px);
 }
 .camion__svg { display: block; width: 100%; height: auto; overflow: visible; }
 /* Luz del momento del día en la carrocería (quieta). Las ruedas giran: sin filtro, solo se atenúan de noche */
@@ -278,10 +278,13 @@
 .camion--luces .camion__faro { fill: #fff8de; filter: drop-shadow(0 0 4px #fff2b8); }
 .camion--luces .camion__galibo { fill: #ffa53a; filter: drop-shadow(0 0 3px #ff8a1a); }
 .camion--luces .camion__stop { fill: #ff3b30; filter: drop-shadow(0 0 4px #ff2a20); }
+/* El cuerpo ya trae sus luces dibujadas: las de encima solo aparecen encendidas */
+.camion__luces > * { opacity: 0; transition: opacity 0.25s ease; }
+.camion--luces .camion__luces > * { opacity: 1; }
 .camion__haz {
   position: absolute;
-  left: 96%;
-  top: 46%;
+  left: 98%;
+  top: 62%;
   width: 70%;
   height: 46%;
   translate: 0 -30%;
@@ -346,22 +349,22 @@
 /* Computadora y tablet horizontal: el camión cabe a la izquierda de la tarjeta (centrada, ~25.5rem)
    sin quedar debajo de ella */
 @media (orientation: landscape) and (min-height: 521px) {
-  .camion { width: clamp(240px, min(34vw, 46vw - 220px), 520px); }
+  .camion { width: clamp(260px, min(36vw, 46vw - 220px), 680px); }
 }
 /* Tablet vertical: pantalla alta, el camión crece para no quedar perdido en la pista */
 @media (orientation: portrait) and (min-width: 641px) {
-  .camion { width: min(56vw, 560px); }
+  .camion { width: min(80vw, 700px); }
 }
 /* Teléfono horizontal: poca altura, pista más baja y camión a la izquierda de la tarjeta */
 @media (orientation: landscape) and (max-height: 520px) {
   .escena { --pista: 24vh; --suelo: 8vh; }
   .escena__montes { height: 52vh; }
-  .camion { left: 2vw; width: 44vw; max-width: 420px; }
+  .camion { left: 2vw; width: 46vw; max-width: 520px; }
 }
 @media (max-width: 640px) {
   .escena__lomas { height: 7vh; }
   /* El camión entero a la vista, con un pequeño margen a cada lado */
-  .camion { left: 3vw; width: 90vw; max-width: 400px; }
+  .camion { left: 3vw; width: 94vw; max-width: 520px; }
   /* En vertical la tarjeta tapa el centro del cielo: el sol o la luna van arriba a la derecha */
   .escena__astro { left: 82% !important; top: calc(42px + env(safe-area-inset-top, 0px)) !important; width: 50px; }
   .escena__montes { height: 38vh; }
@@ -391,7 +394,7 @@
 .escena--banda .escena__lomas { height: 16%; }
 .escena--banda .escena__astro { width: 38px; box-shadow: 0 0 24px 6px var(--astro-halo), 0 0 80px 30px var(--astro-halo); }
 .escena--banda .camion,
-.escena--banda.escena .camion { left: auto; right: 4%; bottom: calc(var(--pista) * 0.32); width: clamp(200px, 28vw, 320px); max-width: none; }
+.escena--banda.escena .camion { left: auto; right: 4%; bottom: calc(var(--pista) * 0.32); width: clamp(240px, 34vw, 420px); max-width: none; }
 /* Llegando: las ruedas giran y la carrocería se mece; estacionado: todo quieto */
 .escena--banda .camion--estacionado .camion__rin,
 .escena--banda .camion--estacionado .camion__svg { animation: none; }
@@ -399,6 +402,6 @@
   .escena.escena--banda { --pista: 38px; }
   .escena--banda .escena__montes { height: 54%; }
   .escena--banda .escena__lomas { height: 16%; }
-  .escena--banda .camion { left: auto; right: 3%; width: 46vw; max-width: 230px; }
+  .escena--banda .camion { left: auto; right: 3%; width: 60vw; max-width: 300px; }
   .escena--banda .escena__astro { left: 12% !important; top: 26% !important; width: 30px; }
 }
