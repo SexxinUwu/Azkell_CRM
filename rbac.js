@@ -48,7 +48,10 @@ module.exports = function globalRBAC(req, res, next) {
         '/taller-personal',
         '/taller/personal',
         '/tesoreria/motivos-gastos',
-        '/checklist/config-sistemas'
+        '/checklist/config-sistemas',
+        '/tipo-cambio/sunat', // tipo de cambio del día (lo leen las órdenes de compra y Tesorería)
+        '/consulta-ruc', // nombre de una empresa por su RUC (formularios de guías y de la empresa)
+        '/inicio/resumen' // Inicio: cada cifra la calcula la ruta solo si la persona puede ver esa pantalla (routes/inicio.js)
     ];
     if (req.method === 'GET' && globalReferenceGets.some(p => path === p || path.startsWith(p))) {
         return next();
@@ -449,6 +452,14 @@ module.exports = function globalRBAC(req, res, next) {
     // Siniestros y daños (Mantenimiento › Otros): su propio permiso
     // Situaciones del taller (Mantenimiento › Otros): antes sin regla y solo las creaba el administrador
     else if (path.startsWith('/cat-situaciones')) mod = otros('cfg_situacion');
+    // Catálogo de rampas (herramientas de Status de rampa): leerlo es libre (globalReferenceGets); crear, ordenar, editar o borrar pide Status de rampa
+    else if (path.startsWith('/cat-rampas')) mod = otros('status_rampa', 'cfg_mant');
+    // Borrado masivo legado: el permiso de eliminar del módulo de la colección (la ruta vuelve a validarlo en routes/legacy.js)
+    else if (path === '/eliminarMasivo') {
+        const col = String((req.body && req.body.coleccion) || '');
+        mod = { Placas: ['placas'], Fleetrun: ['fleet'], Mantenimientos: ['fleet'], Inspecciones: ['insp'], statusMant: ['insp'] }[col] || [];
+        accion = 'd';
+    }
     else if (path.startsWith('/mantenimiento/siniestros')) mod = otros('siniestros');
     // Planificación de mantenimientos, con sus requerimientos, reportes y el envío de alertas
     else if (path.startsWith('/planificacion') || path.toLowerCase().includes('planificacion') || path.startsWith('/requerimientos')) {
@@ -462,7 +473,8 @@ module.exports = function globalRBAC(req, res, next) {
         if (/\/(bulk-delete|eliminarGrupo)$/.test(path)) accion = 'd';   // borrar en lote
         if (path === '/tipos-preventivo/sync-desde-frecuencias') accion = 'e';
     }
-    else if (path.startsWith('/backlog') || path.startsWith('/ot-backlog')) mod = ['ot', ...compat('status_rampa', 'trabajos_ot'), ...leer('reportes_ot')];
+    // Pendientes de OT (backlog): también por /taller/ot-backlog, que lee el reporte de fallas
+    else if (path.startsWith('/backlog') || path.startsWith('/ot-backlog') || path.startsWith('/taller/ot-backlog')) mod = ['ot', ...compat('status_rampa', 'trabajos_ot'), ...leer('reportes_ot', 'fallas')];
     // Legacy & API Endpoints
     else if (path.startsWith('/placas') || path.startsWith('/placa') || path.toLowerCase().includes('placa')) mod = ['placas', 'fleet'];
     // «conductores» no existe en el catálogo de permisos: la clave es cond
