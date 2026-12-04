@@ -13,7 +13,7 @@ interface LlantaRaw {
   codigo?: string | null; marca?: string | null; modelo?: string | null; medida?: string | null;
   vida?: Valor; estado_ciclo?: string | null; almacen?: string | null;
   placa_actual?: string | null; posicion_actual?: string | null; km_acumulado?: Valor;
-  costo_compra?: Valor; costo_reencauches?: Valor; cpk?: Valor; contador_reencauches?: Valor;
+  costo_compra?: Valor; costo_reencauches?: Valor; cpk?: Valor; contador_reencauches?: Valor; codigo_dot?: string | null;
 }
 interface EventoRaw {
   fecha?: string | null; tipo?: string | null; titulo?: string | null; detalle?: string | null;
@@ -47,6 +47,7 @@ export interface Llanta {
   placaActual: string | null; posicionActual: string | null;
   kmAcumulado: number | null; reencauches: number | null; cpk: number | null;
   costoCompra: number | null; costoReencauches: number | null;
+  dot: string | null;
 }
 export interface FilaSurco { etiqueta: string; valor: number | null; desgaste: number | null }
 export interface Evento {
@@ -119,6 +120,7 @@ export function normalizarFicha(r: FichaRaw): Ficha {
       placaActual: aTexto(l.placa_actual), posicionActual: aTexto(l.posicion_actual),
       kmAcumulado: aNumero(l.km_acumulado), reencauches: aNumero(l.contador_reencauches),
       cpk: aNumero(l.cpk), costoCompra: aNumero(l.costo_compra), costoReencauches: aNumero(l.costo_reencauches),
+      dot: aTexto(l.codigo_dot),
     } : null,
     presionUltima: aNumero(r.presion?.ultima_medicion),
     presionFecha: aTexto(r.presion?.fecha),

@@ -32,6 +32,7 @@ import { DetalleSecciones } from './ntb-secciones';
 import { HistorialLlanta } from './ntb-historial-llanta';
 import { AvisoPosicionesSinLlanta, RegistrarLlantaExistente } from './NeumaticosRegistrarExistente';
 import { InspeccionCabecera, InspeccionModal, InspeccionResumen, minimoDe, useInspeccion } from './insp-neumatico-estado';
+import { InspFichaLlanta } from './ntb-insp-ficha';
 
 type Grupo = 'bodega' | 'unidad' | 'reforma' | 'descarte';
 
@@ -175,6 +176,13 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
     setPosLibre(null);
   }
 
+  /** En la inspección, tocar una llanta montada abre su medición y deja su ficha en el panel derecho */
+  function abrirMedicion(pos: string) {
+    const m = montadas.find(x => x.posicion === pos);
+    if (m) elegirLlanta(m.llanta.codigo);
+    insp.abrir(pos);
+  }
+
   // Llanta del detalle y dónde está ahora
   const detalle = useMemo((): { llanta: LlantaTablero; grupo: Grupo; posicion: string | null } | null => {
     if (!seleccion) return null;
@@ -269,7 +277,7 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
     if (!enMano) {
       const l = llantaEnPosicion(pos);
       setAviso(null);
-      if (l && inspeccion) { insp.abrir(pos); return; }
+      if (l && inspeccion) { abrirMedicion(pos); return; }
       if (l) elegirLlanta(l.codigo);
       else { setSeleccion(null); setPosLibre(pos); }
       return;
@@ -281,7 +289,7 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
     sondaRef,
     onTap: (item) => {
       if (item.origen === 'bodega') tocarBodega(item.codigo);
-      else if (inspeccion) { const m = montadas.find(x => x.llanta.codigo === item.codigo); if (m) insp.abrir(m.posicion); }
+      else if (inspeccion) { const m = montadas.find(x => x.llanta.codigo === item.codigo); if (m) abrirMedicion(m.posicion); }
       else { setAviso(null); elegirLlanta(item.codigo); }
     },
     onSoltar: (item, destino) => proponer(item, destino),
@@ -372,13 +380,15 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
 
       {inspeccion && <InspeccionCabecera e={insp} placa={placa} />}
       {!puedeMover && <Notice>Solo lectura: no tienes permiso para mover neumáticos.</Notice>}
-      {bannerTexto && (
+      {/* Aviso flotante en el cuerpo de la página: un contenedor con transformación rompería su position: fixed */}
+      {bannerTexto && createPortal(
         <div className="ntb-banner" role="status">
           <span>{bannerTexto}</span>
           {enMano && !arrastre.fantasma && <Button variant="plain" size="sm" onClick={() => setEnMano(null)}>Cancelar</Button>}
-        </div>
+        </div>,
+        document.body,
       )}
-      {ultimoEnvio && puedeMover && (
+      {ultimoEnvio && puedeMover && createPortal(
         <div className="ntb-banner" role="status">
           <span>
             {ultimoEnvio.codigo} se envió a {ultimoEnvio.destino === 'reforma' ? 'reforma' : 'descarte'}. ¿Fue un error? Puedes deshacerlo durante unos minutos y volverá a la posición {ultimoEnvio.posicion}.
@@ -387,7 +397,8 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
             <Button variant="secondary" size="sm" loading={deshaciendo} onClick={() => { void deshacerEnvio(); }}>Deshacer</Button>
             <Button variant="plain" size="sm" disabled={deshaciendo} onClick={() => setUltimoEnvio(null)}>Cerrar</Button>
           </span>
-        </div>
+        </div>,
+        document.body,
       )}
       {aviso && <Notice tone={aviso.tono === 'error' ? 'error' : 'accent'} icon={aviso.tono === 'error' ? <CircleAlert size={16} /> : undefined}>{aviso.texto}</Notice>}
       {placa && !tablero.isLoading && <AvisoPosicionesSinLlanta posiciones={libres.map(p => p.posicion)} puedeMover={puedeMover} />}
@@ -486,7 +497,7 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
                   <NeumaticosCenital
                     llantas={llantasDato} configuracion={configCodigo} activa={posicionActiva}
                     sobre={sobre?.tipo === 'posicion' ? sobre.posicion : null} sondaRef={sondaRef}
-                    onSelect={l => { const m = montadas.find(x => x.posicion === l.posicion); if (!m) return; if (inspeccion) insp.abrir(m.posicion); else elegirLlanta(m.llanta.codigo); }}
+                    onSelect={l => { const m = montadas.find(x => x.posicion === l.posicion); if (!m) return; if (inspeccion) abrirMedicion(m.posicion); else elegirLlanta(m.llanta.codigo); }}
                     marca={(placas.data ?? []).find(p => p.placa === placa)?.marca ?? null}
                     camion={/^C/i.test(datos?.configuracion ?? '')}
                     modo={modo} onModo={setModo} plano2d placa={placa} arrastrando={llevada} sinNumeros={inspeccion} soloPlano={inspeccion}
@@ -518,7 +529,15 @@ export function NeumaticosTablero({ inspeccion = false }: { inspeccion?: boolean
             </section>
           </div>
 
-          {/* Detalle y línea de tiempo (en la inspección se reemplaza por el resumen de abajo) */}
+          {/* En la inspección: ficha corta de la llanta elegida y quién la movió */}
+          {inspeccion && (
+            <div className="ntb-detalle-col">
+              <InspFichaLlanta sel={detalle} placa={placa} medicion={detalle?.posicion ? insp.medido(detalle.posicion) : null}
+                montadas={montadas.length} libres={libres.length} onVerTodo={setHistorial} />
+            </div>
+          )}
+
+          {/* Detalle y línea de tiempo del tablero */}
           {!inspeccion && (
           <div className="ntb-detalle-col">
           <aside className="card ntb-col ntb-detalle" aria-label="Detalles de neumático">

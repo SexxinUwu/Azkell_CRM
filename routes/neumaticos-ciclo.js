@@ -122,7 +122,7 @@ function tienePermiso(req, clave, accion = 'c') {
 
 // Consulta de llantas: la fila abierta de instalación da la placa y posición actuales
 const SQL_LLANTAS = `
-    SELECT COALESCE(h.codigo_llanta, h.id_neumatico) AS codigo, h.codigo_llanta AS codigo_fuego, h.id_neumatico, h.marca, h.modelo, h.medida,
+    SELECT COALESCE(h.codigo_llanta, h.id_neumatico) AS codigo, h.codigo_llanta AS codigo_fuego, h.id_neumatico, h.marca, h.modelo, h.medida, h.codigo_dot,
            h.estado_ciclo, h.vida, h.contador_reencauches, h.costo_compra, h.costo_reencauches,
            h.km_acumulado, h.almacen_id, h.placa_actual, h.posicion_actual,
            i.placa AS placa_montada, i.posicion AS posicion_montada,
@@ -141,6 +141,7 @@ function filaLlanta(r) {
         marca: r.marca,
         modelo: r.modelo,
         medida: r.medida,
+        dot: r.codigo_dot ? String(r.codigo_dot).trim() || null : null,
         estado: r.estado_ciclo || null,
         vida: r.vida || 'R0',
         almacen_id: r.almacen_id == null ? null : Number(r.almacen_id),
@@ -1651,6 +1652,7 @@ module.exports = function (db) {
                     costo_reencauches: llanta.costo_reencauches,
                     cpk: llanta.cpk,
                     contador_reencauches: llanta.reencauches,
+                    codigo_dot: llanta.dot,
                 },
                 presion,
                 surco,
