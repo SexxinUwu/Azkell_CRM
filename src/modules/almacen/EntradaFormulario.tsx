@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
+import { useNavigate } from 'react-router-dom';
 import { ArticuloSelector } from './SelectoresSalida';
 import { useQueryClient } from '@tanstack/react-query';
-import { Barcode, Camera, Check, ChevronDown, ChevronRight, Coins, CreditCard, FileText, History, Landmark, Paperclip, Percent, Plus, Receipt, RotateCcw, ScanLine, StickyNote, Truck, Wrench, X } from 'lucide-react';
+import { Barcode, Camera, Check, ChevronDown, ChevronRight, Coins, CreditCard, FileText, History, Landmark, Paperclip, Percent, Plus, Receipt, RotateCcw, ScanLine, StickyNote, TriangleAlert, Truck, Wrench, X } from 'lucide-react';
 import { CargadorCrow } from '../../core/ui/CargadorCrow';
 import { claveDe, emparejar, indexar } from './cotizacionEmparejar';
 import { Sheet } from '../../core/ui/Sheet';
@@ -191,6 +192,9 @@ export function EntradaFormulario({ open, entrada: e, onClose, onGuardado, otPre
   const [arrastrando, setArrastrando] = useState(false);
   const [modoIgv, setModoIgv] = useState<ModoIgv>('incluido');
   const [lineas, setLineas] = useState<LineaOC[]>([nuevaLinea()]);
+  // Orden de reencauche armada a mano (nueva): no enlaza llantas; no se puede generar aquí, se genera desde Neumáticos
+  const reencaucheAMano = !e && (/reencauche/i.test(subMotivo) || lineas.some(l => /reencauche/i.test(l.descripcion)));
+  const navigate = useNavigate();
   // Detracción (SPOT de SUNAT)
   const detTiposQ = useDetraccionTipos();
   const detTipos = detTiposQ.data ?? [];
@@ -853,6 +857,7 @@ export function EntradaFormulario({ open, entrada: e, onClose, onGuardado, otPre
     dias: condicion === 'A crédito' && !(num(diasCredito) > 0) ? 'Indica los días de crédito.' : undefined,
     ot: servicio && conOt && !otId ? 'Debes registrar la OT asociada a este servicio. Si es un pago a un tercero que no tiene relación con una placa, cambia a «Sin OT».' : undefined,
     detraccion: detActiva && !detTipo ? 'Elige el tipo de detracción.' : undefined,
+    reencauche: reencaucheAMano ? 'Las órdenes de reencauche se generan desde Neumáticos, no aquí.' : undefined,
     articulos: usados.length === 0 ? (servicio ? 'Agrega al menos un servicio o artículo.' : 'Agrega al menos un artículo o servicio.') : undefined,
   };
   const hayErrores = Object.values(errorCab).some(Boolean) || lineas.some(l => errorLinea(l) !== null);
@@ -860,7 +865,7 @@ export function EntradaFormulario({ open, entrada: e, onClose, onGuardado, otPre
   // Pasos del formulario: cada uno con lo que le falta (se calcula siempre, no solo al intentar guardar)
   const lineasConError = lineas.filter(l => errorLinea(l) !== null).length;
   const pasos: Array<{ id: string; nombre: string; faltan: number }> = [
-    { id: 'ocf-lineas', nombre: servicio ? 'Servicios' : 'Artículos', faltan: (errorCab.articulos ? 1 : 0) + lineasConError + (errorCab.ot ? 1 : 0) },
+    { id: 'ocf-lineas', nombre: servicio ? 'Servicios' : 'Artículos', faltan: (errorCab.articulos ? 1 : 0) + lineasConError + (errorCab.ot ? 1 : 0) + (errorCab.reencauche ? 1 : 0) },
     { id: 'ocf-proveedor', nombre: 'Proveedor y autoriza', faltan: (errorCab.proveedor ? 1 : 0) + (errorCab.autoriza ? 1 : 0) },
     { id: 'ocf-detalles', nombre: 'Detalles', faltan: (errorCab.tc ? 1 : 0) + (errorCab.dias ? 1 : 0) + (errorCab.detraccion ? 1 : 0) },
   ];
@@ -909,6 +914,7 @@ export function EntradaFormulario({ open, entrada: e, onClose, onGuardado, otPre
       else if (errorCab.detraccion) setDetalleAbierto('detraccion');
       // Servicio con OT sin OT elegida: alerta aparte para que no pase desapercibida
       if (errorCab.ot) toast('Debes registrar la OT asociada al servicio.', 'error');
+      if (errorCab.reencauche) { toast('Esta orden de reencauche no se puede generar aquí: hazla desde Neumáticos.', 'error'); irA('ocf-lineas'); }
       return;
     }
     const aviso = advertenciaMoneda();
@@ -1448,6 +1454,21 @@ export function EntradaFormulario({ open, entrada: e, onClose, onGuardado, otPre
                       )}
                     </div>
                     <button type="button" className="ocf-icono" aria-label="Ocultar aviso" onClick={() => setLectura(null)}><X size={16} /></button>
+                  </div>
+                )}
+                {reencaucheAMano && (
+                  <div className="ocf-lectura ocf-lectura--aviso" role="alert">
+                    <span className="ocf-lectura__icono"><TriangleAlert size={16} /></span>
+                    <div className="ocf-lectura__texto">
+                      <strong>Esta orden no se puede generar aquí: las órdenes de reencauche se generan desde Neumáticos</strong>
+                      <small>
+                        Hecha a mano, la orden no sabe qué llantas cubre: no aparecen debajo de cada línea y al recepcionar no suben de vida.
+                        En Neumáticos › Listado marca las llantas aptas y usa «Generar orden de las aptas»: sale una línea por banda con sus llantas enlazadas.
+                      </small>
+                      <span className="ocf-lectura__prov">
+                        <button type="button" onClick={() => { onClose(); navigate('/app/mantenimiento/neumaticos-listado'); }}>Ir a Neumáticos</button>
+                      </span>
+                    </div>
                   </div>
                 )}
                 {servicio && (

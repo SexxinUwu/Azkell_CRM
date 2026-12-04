@@ -2050,6 +2050,10 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
             serie, numero_correlativo, dias_pagar, prioridad, cuenta_bancaria_proveedor, cuenta_bancaria_empresa, solicitante, estado_factura,
             centro_costo, sub_motivo, autoriza, url_cotizacion
         } = req.body;
+        // Una orden de reencauche armada a mano no enlaza sus llantas: solo se genera desde Neumáticos (generar-oc-reencauche)
+        if (/reencauche/i.test(String(sub_motivo || '')) || (items || []).some(d => /reencauche/i.test(String(d && d.descripcion || '')))) {
+            return res.status(400).json({ error: 'Las órdenes de reencauche se generan desde Neumáticos (Listado › Generar orden de las aptas), para que cada llanta quede enlazada a su línea.' });
+        }
         const anio = new Date(fecha || Date.now()).getFullYear();
         const tc = parseFloat(tipo_cambio) || 1;
         _generarCodigoAlmacen('ENT', anio, (err, id) => {
