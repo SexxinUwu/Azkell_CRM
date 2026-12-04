@@ -51,9 +51,12 @@ export function useInspeccion({ activa, placa, montadas, conGps = true, psiDefec
     queryKey: ['mant', 'neu-km-gps', placa, fecha], enabled: activa && !!placa && conGps, staleTime: 60_000,
     queryFn: () => api(`/neumaticos/km-gps/${encodeURIComponent(placa)}`, { query: { fecha } }),
   });
-  const km = kmGps.data?.km != null ? String(kmGps.data.km) : '';
+  // Unidad que debería tener GPS pero que nunca registró una lectura (por ejemplo, sin equipo en Wialon): el km se escribe a mano
+  const sinLecturaGps = conGps && kmGps.isSuccess && kmGps.data?.km == null;
+  const [kmManual, setKmManual] = useState('');
+  const km = kmGps.data?.km != null ? String(kmGps.data.km) : sinLecturaGps ? kmManual : '';
 
-  useEffect(() => { setHechas({}); setAbierta(null); setMovimientos([]); }, [placa]);
+  useEffect(() => { setHechas({}); setAbierta(null); setMovimientos([]); setKmManual(''); }, [placa]);
 
   // El estado (NUEVA / RENCAUCHADA) no se escribe: se deduce de la vida de la llanta (R0 = nueva)
   const estadoDe = (l: LlantaTablero) => (l.vida != null && l.vida > 0 ? 'RENCAUCHADA' : 'NUEVA');
@@ -115,7 +118,7 @@ export function useInspeccion({ activa, placa, montadas, conGps = true, psiDefec
   async function guardar() {
     if (enviando.current) return; // un segundo toque mientras se guarda no vuelve a enviar
     if (!montadas.length) { toast('La unidad no tiene neumáticos montados', 'error'); return; }
-    if (conGps && !(Number(km) > 0)) { toast('No hay lectura de GPS del kilometraje de esta unidad: no se puede guardar la inspección', 'error'); return; }
+    if (conGps && !(Number(km) > 0)) { toast(sinLecturaGps ? 'Escribe el kilometraje del tablero de la unidad' : 'No hay lectura de GPS del kilometraje de esta unidad: no se puede guardar la inspección', 'error'); return; }
     // Se guardan todas las llantas como estén en este momento: las que no se tocaron conservan su última medición
     const incompletas = montadas.filter(m => {
       const f = filaDe(m);
@@ -152,7 +155,7 @@ export function useInspeccion({ activa, placa, montadas, conGps = true, psiDefec
   }
 
   return {
-    conGps, fecha, tecnico, km, kmFecha: kmGps.data?.fecha ?? null, kmCargando: kmGps.isLoading, dias, setDias,
+    conGps, sinLecturaGps, setKmManual, fecha, tecnico, km, kmFecha: kmGps.data?.fecha ?? null, kmCargando: kmGps.isLoading, dias, setDias,
     vigentes, filaDe, abierta, abrir: (pos: string) => setAbierta(pos), cerrar: () => setAbierta(null), llantaAbierta, inicialModal, confirmar,
     accionDe, notaDe, registrar, guardar, guardando, movimientos,
     /** El plano muestra lo medido en esta inspección (cambia el color al confirmar) */
@@ -179,7 +182,14 @@ export function InspeccionCabecera({ e }: { e: EstadoInspeccion; placa: string }
       <Button variant="plain" className="ninsp-atras" icon={<ArrowLeft size={16} />} onClick={() => navigate(-1)}>Atrás</Button>
       <Dato etiqueta="Fecha" valor={formatFechaPe(e.fecha)} ancho="9rem" />
       <Dato etiqueta="Técnico" valor={e.tecnico || '—'} ancho="14rem" />
-      {e.conGps && <Dato etiqueta={e.kmFecha ? `Kilometraje · GPS del ${formatFechaPe(e.kmFecha)}` : 'Kilometraje · GPS'} valor={kmTexto} ancho="14rem" />}
+      {e.conGps && !e.sinLecturaGps && <Dato etiqueta={e.kmFecha ? `Kilometraje · GPS del ${formatFechaPe(e.kmFecha)}` : 'Kilometraje · GPS'} valor={kmTexto} ancho="14rem" />}
+      {e.sinLecturaGps && (
+        <div className="ninsp-cab__dias ninsp-cab__km" title="Esta unidad no tiene lecturas de GPS: escribe el kilometraje del tablero">
+          <label htmlFor="ninsp-km">Kilometraje (sin GPS)</label>
+          <input id="ninsp-km" inputMode="numeric" placeholder="km" value={e.km} onChange={ev => e.setKmManual(ev.target.value.replace(/\D/g, '').slice(0, 8))} />
+          <span>km</span>
+        </div>
+      )}
       <div className="ninsp-cab__dias">
         <label htmlFor="ninsp-dias">Próxima en</label>
         <input id="ninsp-dias" inputMode="numeric" value={e.dias} onChange={ev => e.setDias(ev.target.value.replace(/\D/g, '').slice(0, 3))} />
