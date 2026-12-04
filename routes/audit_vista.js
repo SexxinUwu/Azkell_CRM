@@ -93,20 +93,22 @@ module.exports = (db) => {
     });
   });
 
-  // GET /api/audit/evento/:uid: detalle con antes/después y firma (uid = L<id> del registro firmado o S<id> de una sesión)
+  // GET /api/audit/evento/:uid: detalle con antes/después y firma (uid = L<id> del registro firmado, S<id> de una sesión o W<id> del enlace de WhatsApp)
   router.get('/audit/evento/:uid', (req, res) => {
     const pool = req.db || db;
-    const m = /^([LS])(\d+)$/.exec(String(req.params.uid));
+    const m = /^([LSW])(\d+)$/.exec(String(req.params.uid));
     if (!m) return res.status(400).json({ error: 'Identificador inválido' });
     const sql = m[1] === 'L'
-      ? "SELECT id, '' AS sub, fecha AS ts, usuario, correo, ip, metodo, ruta, modulo, body_resumen, status_codigo AS status, firma, firma_estado, antes, despues FROM log_auditoria WHERE id = ?"
+      ? `SELECT id, '' AS sub, ${vista.fechaUtcSql()} AS ts, usuario, correo, ip, metodo, ruta, modulo, body_resumen, status_codigo AS status, firma, firma_estado, antes, despues FROM log_auditoria WHERE id = ?`
+      : m[1] === 'W'
+      ? `SELECT w.id, w.action AS sub, w.created_at AS ts, ${vista.WSP_USUARIO} AS usuario, NULL AS correo, w.ip, 'PUT' AS metodo, ${vista.WSP_RUTA} AS ruta, 'almacen' AS modulo, ${vista.WSP_CUERPO} AS body_resumen, 200 AS status, NULL AS firma, NULL AS firma_estado, NULL AS antes, NULL AS despues FROM audit_logs w WHERE w.id = ? AND w.entity = 'purchase-order'`
       : "SELECT id, action AS sub, created_at AS ts, user_name AS usuario, NULL AS correo, ip, 'POST' AS metodo, '/sesion/ingreso' AS ruta, 'sesion' AS modulo, summary AS body_resumen, 200 AS status, NULL AS firma, NULL AS firma_estado, NULL AS antes, NULL AS despues FROM audit_logs WHERE id = ?";
     pool.query(sql, [Number(m[2])], (err, filas) => {
       if (err) return res.status(500).json({ error: err.message });
       const f = filas && filas[0];
       if (!f) return res.status(404).json({ error: 'Evento no encontrado' });
       const seg = String(f.ruta || '').split('/')[1] || f.modulo;
-      const d = vista.describir({ ...f, origen: m[1] === 'S' ? 'sesion' : 'firmado', segmento: seg });
+      const d = vista.describir({ ...f, origen: m[1] === 'S' ? 'sesion' : m[1] === 'W' ? 'whatsapp' : 'firmado', segmento: seg });
       res.json({
         uid: req.params.uid, id: f.id, fecha: vista.aIso(f.ts), usuario: f.usuario || 'Sistema', correo: f.correo || null, ip: f.ip || null,
         categoria: d.categoria, descripcion: d.texto, modulo: vista.ETIQUETA_MODULO[seg] || seg || '—', metodo: f.metodo, ruta: f.ruta, status: f.status,

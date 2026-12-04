@@ -37,8 +37,18 @@ const CATEGORIA_SQL = `CASE
 /** Primer tramo de la ruta (almacen, ordenes-trabajo…) */
 const SEGMENTO_SQL = "SUBSTRING_INDEX(SUBSTRING_INDEX(ev.ruta, '/', 2), '/', -1)";
 
-/** Eventos = registro firmado sin ruido + ingresos (y accesos fallidos) de la bitácora corta */
 const C = col => `CONVERT(${col} USING utf8mb4) COLLATE utf8mb4_unicode_ci`; // las dos tablas pueden tener collations distintas
+/**
+ * Decisiones de órdenes de compra tomadas desde el enlace de WhatsApp. Antes del 03/12/2026 solo quedaban en audit_logs;
+ * desde entonces el enlace también firma su fila en log_auditoria, y esa fila manda (no se muestra dos veces).
+ */
+const WSP_RUTA = "CONCAT('/almacen/entradas/', w.entity_id, '/estado')";
+const WSP_USUARIO = "CONCAT(w.user_name, ' (enlace de WhatsApp)')";
+const WSP_CUERPO = `CONCAT('{"estado":"', IF(w.action = 'APPROVE', 'Aprobado', 'Rechazado'), '","usuario":"', w.user_name, '","via":"WhatsApp"}')`;
+const WSP_FILTRO = `w.entity = 'purchase-order' AND w.action IN ('APPROVE', 'REJECT') AND w.summary LIKE '%por WhatsApp%'
+    AND NOT EXISTS (SELECT 1 FROM log_auditoria lw WHERE ${C('lw.ruta')} = ${C(WSP_RUTA)} AND lw.usuario LIKE '%WhatsApp%')`;
+
+/** Eventos = registro firmado sin ruido + ingresos (y accesos fallidos) de la bitácora corta */
 const EVENTOS_SQL = `(
   SELECT ${C("CONCAT('L', l.id)")} AS uid, l.id AS id, ${C("'firmado'")} AS origen, ${C("''")} AS sub, ${fechaUtcSql('l.id', 'l.fecha')} AS ts, ${C('l.usuario')} AS usuario, ${C('l.correo')} AS correo, ${C('l.ip')} AS ip,
          ${C('l.metodo')} AS metodo, ${C('l.ruta')} AS ruta, ${C('l.modulo')} AS modulo, ${C('l.body_resumen')} AS body_resumen, l.status_codigo AS status, ${C('l.firma_estado')} AS firma_estado,
@@ -49,6 +59,10 @@ const EVENTOS_SQL = `(
   SELECT ${C("CONCAT('S', a.id)")}, a.id, ${C("'sesion'")}, ${C('a.action')}, a.created_at, ${C('a.user_name')}, NULL, ${C('a.ip')},
          ${C("'POST'")}, ${C("'/sesion/ingreso'")}, ${C("'sesion'")}, ${C('a.summary')}, 200, NULL, NULL
   FROM audit_logs a WHERE a.entity = 'session'
+  UNION ALL
+  SELECT ${C("CONCAT('W', w.id)")}, w.id, ${C("'whatsapp'")}, ${C('w.action')}, w.created_at, ${C(WSP_USUARIO)}, NULL, ${C('w.ip')},
+         ${C("'PUT'")}, ${C(WSP_RUTA)}, ${C("'almacen'")}, ${C(WSP_CUERPO)}, 200, NULL, NULL
+  FROM audit_logs w WHERE ${WSP_FILTRO}
 ) ev`;
 
 const ETIQUETA_MODULO = {
@@ -249,4 +263,4 @@ function cambiosEntre(antes, cuerpo) {
   return salida;
 }
 
-module.exports = { fechaUtcSql, EVENTOS_SQL, CATEGORIA_SQL, SEGMENTO_SQL, ETIQUETA_MODULO, RUIDO_REGEX, describir, aIso, aObjeto, idDeRuta, cambiosEntre, motivoBloqueo };
+module.exports = { fechaUtcSql, WSP_RUTA, WSP_USUARIO, WSP_CUERPO, WSP_FILTRO, EVENTOS_SQL, CATEGORIA_SQL, SEGMENTO_SQL, ETIQUETA_MODULO, RUIDO_REGEX, describir, aIso, aObjeto, idDeRuta, cambiosEntre, motivoBloqueo };
