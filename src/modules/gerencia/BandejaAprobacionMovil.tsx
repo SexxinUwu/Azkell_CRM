@@ -6,8 +6,8 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react';
 import { AlertTriangle, Check, CheckCircle2, ChevronRight, FileText, Search, Undo2, X } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
-import { errorMessage } from '../../core/api/client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, errorMessage } from '../../core/api/client';
 import { formatMoneda, formatSoles } from '../../core/lib/format';
 import { haptic } from '../../core/lib/haptics';
 import { useMediaQuery } from '../../core/lib/useMediaQuery';
@@ -18,6 +18,31 @@ import { nombreLimpio, prioridadUrgente } from './presentacion';
 import './bandeja-movil.css';
 
 const ESPERA_DESHACER = 4500;
+
+/**
+ * Enlaces firmados de S3 de los documentos de la orden (válidos 2 h), pedidos con la sesión de la app.
+ * El enlace /api/...?/ver se abre fuera de la app en el celular, sin la cookie de sesión (SameSite=strict),
+ * y el servidor respondía «No autorizado». Mientras llegan, queda el enlace /api (sirve en computadora).
+ */
+function useEnlacesFirmados(id: string, docs: Array<{ t: string; url?: string | null }>): Record<string, string> {
+  const conUrl = docs.filter(d => d.url);
+  return useQuery({
+    queryKey: ['gerencia', 'oc-documentos', id, conUrl.map(d => d.url).join('|')],
+    enabled: conUrl.length > 0,
+    staleTime: 30 * 60_000,
+    queryFn: async () => {
+      const out: Record<string, string> = {};
+      await Promise.all(conUrl.map(async d => {
+        try {
+          const ruta = String(d.url).replace(/^\/api/, '');
+          const r = await api<{ url?: string }>(`${ruta}${ruta.includes('?') ? '&' : '?'}enlace=1`);
+          if (r.url) out[d.t] = r.url;
+        } catch { /* queda el enlace /api */ }
+      }));
+      return out;
+    },
+  }).data ?? {};
+}
 const MOTIVOS = ['Precio alto', 'Falta cotización', 'No es urgente', 'Pedir otro proveedor', 'Datos incompletos'];
 
 type Filtro = 'todas' | 'urgentes' | 'altas' | 'sin_cotizacion' | 'observadas';
@@ -97,12 +122,15 @@ function Fila({ o, puedeAprobar, onAbrir, onAprobar, onRechazar, indice, activa 
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const g = useRef<{ x: number; y: number; dx: number; horizontal: boolean | null } | null>(null);
+  // Hubo deslizamiento: el click que llega después no abre la orden
+  const deslizo = useRef(false);
   const [dx, setDx] = useState(0);
   const urgente = prioridadUrgente(o.prioridad);
   const devuelta = categoriaOc(o.estado) === 'observada';
   const UMBRAL = 96;
 
   function abajo(e: PE<HTMLButtonElement>) {
+    deslizo.current = false;
     g.current = { x: e.clientX, y: e.clientY, dx: 0, horizontal: null };
   }
   function mover(e: PE<HTMLButtonElement>) {
@@ -126,10 +154,16 @@ function Fila({ o, puedeAprobar, onAbrir, onAprobar, onRechazar, indice, activa 
     const s = g.current;
     g.current = null;
     if (!s) return;
+    deslizo.current = !!s.horizontal;
     if (s.horizontal && s.dx > UMBRAL) { setDx(700); haptic('success'); setTimeout(onAprobar, 200); return; }
-    if (s.horizontal && s.dx < -UMBRAL) { setDx(0); onRechazar(); return; }
+    if (s.horizontal && s.dx < -UMBRAL) { setDx(0); setTimeout(onRechazar, 0); return; }
     setDx(0);
-    if (!s.horizontal) onAbrir();
+  }
+  // Abrir va en el click y no al soltar: si se abría al soltar, el click de ese mismo toque caía sobre el velo
+  // recién puesto y cerraba la hoja (en el celular solo se quedaba abierta manteniendo presionado).
+  function click() {
+    if (deslizo.current) { deslizo.current = false; return; }
+    onAbrir();
   }
 
   const lado = dx > 0 ? 'aprobar' : dx < 0 ? 'rechazar' : '';
@@ -141,7 +175,7 @@ function Fila({ o, puedeAprobar, onAbrir, onAprobar, onRechazar, indice, activa 
       <button ref={ref} type="button" className={`bam-fila__frente${dx ? ' is-arrastrando' : ''}`}
         style={{ transform: dx ? `translateX(${dx}px)` : undefined }}
         onPointerDown={abajo} onPointerMove={mover} onPointerUp={arriba} onPointerCancel={() => { g.current = null; setDx(0); }}
-        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAbrir(); } }}>
+        onClick={click}>
         <span className="bam-fila__txt">
           <span className="bam-fila__prov">{urgente && <span className="bam-punto" aria-label="Urgente" />}{nombreProv(o.proveedor_nombre) || 'Sin proveedor'}</span>
           <span className="bam-fila__meta">{o.id}{o.placa ? ` · ${o.placa}` : ''}{devuelta ? ' · devuelta' : ''}</span>
@@ -233,6 +267,7 @@ function HojaOrden({ o, historial, puedeAccionar, onCerrar, onAprobar, onDecidir
     { t: 'Cotización', url: o.url_cotizacion_presigned },
     { t: 'Factura', url: o.url_factura_presigned },
   ];
+  const firmados = useEnlacesFirmados(o.id, docs);
 
   function enviar() {
     const texto = [motivos.join(', '), nota.trim()].filter(Boolean).join('. ');
@@ -321,7 +356,7 @@ function HojaOrden({ o, historial, puedeAccionar, onCerrar, onAprobar, onDecidir
           <h3 className="bam-grupo__t">Documentos</h3>
           <div className="bam-grupo__caja">
             {docs.map(d => d.url ? (
-              <a key={d.t} className="bam-doc" href={d.url} target="_blank" rel="noopener noreferrer">
+              <a key={d.t} className="bam-doc" href={firmados[d.t] ?? d.url} target="_blank" rel="noopener noreferrer">
                 <FileText size={18} aria-hidden /><span>{d.t}</span><ChevronRight size={16} aria-hidden />
               </a>
             ) : (

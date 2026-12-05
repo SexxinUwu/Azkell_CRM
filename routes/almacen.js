@@ -2031,10 +2031,14 @@ const promesa = (d) => (typeof d.promise === 'function' ? d.promise() : d);
             try {
                 const { getPresignedUrl, s3KeyFromUrl } = require('../utils/s3');
                 const key = s3KeyFromUrl(rawUrl);
+                // ?enlace=1: devuelve el enlace firmado en JSON. La app lo pide con su sesión y abre directo S3:
+                // en el celular el enlace se abre fuera de la app y la cookie de sesión (SameSite=strict) no viaja.
+                const enJson = req.query.enlace === '1';
                 if (key) {
                     const signed = await getPresignedUrl(key, 7200);
-                    return res.redirect(signed);
+                    return enJson ? res.json({ ok: true, url: signed }) : res.redirect(signed);
                 }
+                if (enJson) return res.json({ ok: true, url: rawUrl });
                 res.redirect(rawUrl);
             } catch(e) {
                 res.redirect(rawUrl);
